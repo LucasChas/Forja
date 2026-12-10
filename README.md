@@ -40,11 +40,9 @@ supabase/
    - Gemini: clave en [Google AI Studio](https://aistudio.google.com/apikey).
    - YouTube: [Google Cloud Console](https://console.cloud.google.com) → habilitar *YouTube Data API v3* → *Credentials* → *API key*. Cuota gratis: 10.000 unidades/día; cada búsqueda cuesta 100, por eso hay caché compartida de 30 días.
 4. **Funciones:** *Edge Functions* → *Deploy a new function* → *Via Editor*. Creá `parse-routine` y `youtube-search` pegando el `index.ts` de cada carpeta de `supabase/functions/` (cada archivo es autosuficiente). Dejá activada la verificación de JWT.
-5. **Recuperar contraseña con código:** *Authentication* → *Emails* → *Templates* → *Reset password*, e incluí el código:
-   ```html
-   <h2>Recuperá tu contraseña</h2>
-   <p>Tu código es: <strong>{{ .Token }}</strong></p>
-   ```
+5. **Recuperar contraseña con código:** *Authentication* → *Emails* → *Templates* → *Reset password*:
+   - **Subject:** `Tu código de FORJA: {{ .Token }}`
+   - **Body:** pegá `supabase/templates/recovery.html` (diseño D3, con el código grande y aviso de seguridad).
    La app usa el código en lugar del enlace, así funciona en Expo Go sin configurar enlaces profundos.
 6. (Opcional) *Authentication* → *Sign In / Providers* → *Email*: desactivá *Confirm email* mientras probás.
 
