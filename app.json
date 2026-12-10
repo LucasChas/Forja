@@ -1,17 +1,21 @@
 {
   "expo": {
-    "name": "forja",
+    "name": "FORJA",
     "slug": "forja",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "FORJA usa la cámara para fotografiar tu plan de entrenamiento.",
+        "NSPhotoLibraryUsageDescription": "FORJA accede a tus fotos para importar tu plan de entrenamiento."
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0B1F3A",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -20,6 +24,35 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-font",
+      "expo-web-browser",
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "FORJA accede a tus fotos para importar tu plan de entrenamiento.",
+          "cameraPermission": "FORJA usa la cámara para fotografiar tu plan de entrenamiento."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF",
+          "dark": {
+            "image": "./assets/splash-icon-dark.png",
+            "backgroundColor": "#0A1628"
+          }
+        }
+      ]
+    ],
+    "scheme": "forja",
+    "backgroundColor": "#FFFFFF"
   }
 }

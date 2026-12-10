@@ -1,0 +1,76 @@
+export type BlockKind = 'warmup' | 'day';
+
+export type Profile = {
+  id: string;
+  display_name: string | null;
+  weight_unit: 'kg' | 'lb';
+  theme_preference: 'system' | 'light' | 'dark';
+};
+
+export type Routine = {
+  id: string;
+  name: string;
+  start_date: string | null;
+  end_date: string | null;
+  source: 'manual' | 'import';
+  is_active: boolean;
+  created_at: string;
+};
+
+export type Exercise = {
+  id: string;
+  name: string;
+  normalized_name: string;
+  youtube_video_id: string | null;
+  youtube_title: string | null;
+  video_locked: boolean;
+};
+
+export type BlockExercise = {
+  id: string;
+  block_id: string;
+  exercise_id: string;
+  position: number;
+  scheme: string;
+  reps: number[];
+  notes: string | null;
+  exercise: Exercise;
+};
+
+export type Block = {
+  id: string;
+  routine_id: string;
+  kind: BlockKind;
+  name: string;
+  position: number;
+  block_exercises: BlockExercise[];
+};
+
+export type RoutineWithBlocks = Routine & { routine_blocks: Block[] };
+
+export type SetLog = {
+  id: string;
+  session_id: string;
+  block_exercise_id: string | null;
+  exercise_id: string;
+  set_number: number;
+  reps: number | null;
+  weight_kg: number | null;
+  done: boolean;
+  created_at: string;
+};
+
+export type YoutubeVideo = { videoId: string; title: string; channel: string; thumbnail: string };
+
+/** Resultado de la IA, editable en la pantalla de revisión. */
+export type DraftExercise = {
+  key: string;
+  name: string;
+  original?: string;
+  scheme: string;
+  sets: number;
+  notes: string;
+  confidence?: number;
+};
+export type DraftBlock = { key: string; kind: BlockKind; name: string; exercises: DraftExercise[] };
+export type DraftRoutine = { name: string; blocks: DraftBlock[] };

@@ -1,0 +1,285 @@
+import { File } from 'expo-file-system';
+import { supabase, unwrap } from './supabase';
+import { parseScheme } from './reps';
+import { normalizeName, decodeEntities } from './text';
+import type {
+  Block, BlockKind, DraftRoutine, Exercise, Profile, Routine, RoutineWithBlocks, SetLog, YoutubeVideo,
+} from './types';
+
+const ROUTINE_SELECT =
+  '*, routine_blocks(*, block_exercises(*, exercise:exercises(*)))';
+
+function sortRoutine(r: RoutineWithBlocks): RoutineWithBlocks {
+  r.routine_blocks.sort((a, b) => a.position - b.position);
+  r.routine_blocks.forEach((b) => b.block_exercises.sort((a, c) => a.position - c.position));
+  return r;
+}
+
+async function uid() {
+  const { data } = await supabase.auth.getSession();
+  const id = data.session?.user.id;
+  if (!id) throw new Error('Sesión vencida. Volvé a iniciar sesión.');
+  return id;
+}
+
+// Perfil ------------------------------------------------------------------------
+export async function getProfile(): Promise<Profile> {
+  const id = await uid();
+  return unwrap(await supabase.from('profiles').select('*').eq('id', id).single());
+}
+export async function updateProfile(patch: Partial<Omit<Profile, 'id'>>) {
+  const id = await uid();
+  unwrap(await supabase.from('profiles').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id));
+}
+
+// Rutinas -----------------------------------------------------------------------
+export async function listRoutines(): Promise<Routine[]> {
+  return unwrap(await supabase.from('routines').select('*').order('created_at', { ascending: false }));
+}
+
+export async function getRoutine(id: string): Promise<RoutineWithBlocks> {
+  return sortRoutine(unwrap(await supabase.from('routines').select(ROUTINE_SELECT).eq('id', id).single()) as RoutineWithBlocks);
+}
+
+export async function getActiveRoutine(): Promise<RoutineWithBlocks | null> {
+  const r = unwrap(await supabase.from('routines').select(ROUTINE_SELECT).eq('is_active', true).maybeSingle());
+  return r ? sortRoutine(r as RoutineWithBlocks) : null;
+}
+
+export async function createRoutine(input: { name: string; source?: 'manual' | 'import'; activate?: boolean }) {
+  const routine: Routine = unwrap(
+    await supabase.from('routines').insert({ name: input.name, source: input.source ?? 'manual' }).select().single(),
+  );
+  if (input.activate) await setActiveRoutine(routine.id);
+  return routine;
+}
+
+export async function renameRoutine(id: string, name: string) {
+  unwrap(await supabase.from('routines').update({ name }).eq('id', id));
+}
+
+export async function setActiveRoutine(id: string) {
+  unwrap(await supabase.rpc('set_active_routine', { p_routine_id: id }));
+}
+
+export async function deleteRoutine(id: string) {
+  unwrap(await supabase.from('routines').delete().eq('id', id));
+}
+
+// Bloques -----------------------------------------------------------------------
+export async function addBlock(routineId: string, kind: BlockKind, name: string, position: number): Promise<Block> {
+  return unwrap(
+    await supabase.from('routine_blocks').insert({ routine_id: routineId, kind, name, position }).select('*, block_exercises(*)').single(),
+  );
+}
+export async function updateBlock(id: string, patch: { name?: string; kind?: BlockKind }) {
+  unwrap(await supabase.from('routine_blocks').update(patch).eq('id', id));
+}
+export async function deleteBlock(id: string) {
+  unwrap(await supabase.from('routine_blocks').delete().eq('id', id));
+}
+
+// Ejercicios --------------------------------------------------------------------
+/** Busca el ejercicio en el catálogo del usuario o lo crea. */
+export async function ensureExercise(name: string): Promise<Exercise> {
+  const normalized = normalizeName(name);
+  const existing = unwrap(await supabase.from('exercises').select('*').eq('normalized_name', normalized).maybeSingle());
+  if (existing) return existing;
+  return unwrap(await supabase.from('exercises').insert({ name: name.trim(), normalized_name: normalized }).select().single());
+}
+
+export async function saveBlockExercise(input: {
+  id?: string; blockId: string; name: string; scheme: string; sets?: number; notes?: string; position: number;
+}) {
+  const exercise = await ensureExercise(input.name);
+  const { reps } = parseScheme(input.scheme, input.sets);
+  const row = {
+    block_id: input.blockId, exercise_id: exercise.id, scheme: input.scheme.trim(), reps,
+    notes: input.notes?.trim() || null, position: input.position,
+  };
+  if (input.id) unwrap(await supabase.from('block_exercises').update(row).eq('id', input.id));
+  else unwrap(await supabase.from('block_exercises').insert(row));
+  return exercise;
+}
+
+export async function deleteBlockExercise(id: string) {
+  unwrap(await supabase.from('block_exercises').delete().eq('id', id));
+}
+
+export async function moveBlockExercise(items: { id: string }[], from: number, to: number) {
+  if (to < 0 || to >= items.length) return;
+  const a = items[from], b = items[to];
+  await Promise.all([
+    supabase.from('block_exercises').update({ position: to }).eq('id', a.id),
+    supabase.from('block_exercises').update({ position: from }).eq('id', b.id),
+  ]);
+}
+
+// YouTube -----------------------------------------------------------------------
+export async function searchYoutube(name: string): Promise<YoutubeVideo[]> {
+  const { data, error } = await supabase.functions.invoke('youtube-search', { body: { name } });
+  if (error) throw new Error('No se pudo buscar en YouTube: ' + error.message);
+  return (data.results as YoutubeVideo[]).map((v) => ({ ...v, title: decodeEntities(v.title) }));
+}
+
+export async function setExerciseVideo(exerciseId: string, video: { videoId: string; title: string } | null, locked: boolean) {
+  unwrap(await supabase.from('exercises').update({
+    youtube_video_id: video?.videoId ?? null, youtube_title: video?.title ?? null, video_locked: locked,
+  }).eq('id', exerciseId));
+}
+
+/** Asigna automáticamente el primer resultado a los ejercicios sin video (no toca los elegidos a mano). */
+export async function autoAssignVideo(exercise: Exercise) {
+  if (exercise.youtube_video_id || exercise.video_locked) return;
+  const results = await searchYoutube(exercise.name);
+  if (results[0]) await setExerciseVideo(exercise.id, results[0], false);
+}
+
+export function extractVideoId(input: string): string | null {
+  const s = input.trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  const m = s.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/);
+  return m ? m[1] : null;
+}
+
+// Importación con IA --------------------------------------------------------------
+export async function uploadAndParse(file: { uri: string; name: string; mimeType: string }) {
+  const userId = await uid();
+  const ext = ({ 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' } as Record<string, string>)[file.mimeType] ?? 'jpg';
+  const path = `${userId}/${Date.now()}.${ext}`;
+  const bytes = await new File(file.uri).bytes();
+  unwrap(await supabase.storage.from('routine-files').upload(path, bytes, { contentType: file.mimeType }));
+  const job: { id: string } = unwrap(
+    await supabase.from('import_jobs').insert({ file_path: path, mime_type: file.mimeType }).select('id').single(),
+  );
+  const { data, error } = await supabase.functions.invoke('parse-routine', { body: { job_id: job.id } });
+  if (error) {
+    let detail = error.message;
+    try { detail = (await (error as any).context?.json())?.error ?? detail; } catch {}
+    throw new Error(detail);
+  }
+  return { jobId: job.id, result: data.result as AiRoutine };
+}
+
+export type AiRoutine = {
+  name: string;
+  blocks: { kind: BlockKind; name: string; exercises: { name: string; original?: string; sets: number; scheme: string; notes?: string; confidence?: number }[] }[];
+};
+
+/** Guarda la rutina revisada y busca videos en segundo plano. */
+export async function saveDraftRoutine(draft: DraftRoutine, opts: { jobId?: string; activate: boolean }) {
+  const routine = await createRoutine({ name: draft.name.trim() || 'Rutina', source: opts.jobId ? 'import' : 'manual', activate: opts.activate });
+  const newExercises: Exercise[] = [];
+  for (const [bi, b] of draft.blocks.entries()) {
+    const block = await addBlock(routine.id, b.kind, b.name.trim() || `Bloque ${bi + 1}`, bi);
+    for (const [ei, e] of b.exercises.entries()) {
+      if (!e.name.trim()) continue;
+      const ex = await saveBlockExercise({ blockId: block.id, name: e.name, scheme: e.scheme, sets: e.sets, notes: e.notes, position: ei });
+      newExercises.push(ex);
+    }
+  }
+  if (opts.jobId) await supabase.from('import_jobs').update({ status: 'saved' }).eq('id', opts.jobId);
+  // No bloquea al usuario: si falla la cuota de YouTube, el ejercicio queda sin video y se puede buscar después.
+  void Promise.allSettled(newExercises.map(autoAssignVideo));
+  return routine;
+}
+
+// Entrenamientos --------------------------------------------------------------------
+export async function startSession(routineId: string, blockId: string): Promise<{ id: string }> {
+  return unwrap(await supabase.from('workout_sessions').insert({ routine_id: routineId, block_id: blockId }).select('id').single());
+}
+
+export async function finishSession(id: string) {
+  unwrap(await supabase.from('workout_sessions').update({ finished_at: new Date().toISOString() }).eq('id', id));
+}
+
+export async function upsertSet(input: {
+  sessionId: string; blockExerciseId: string; exerciseId: string; setNumber: number; reps: number | null; weightKg: number | null; done: boolean;
+}) {
+  unwrap(await supabase.from('set_logs').upsert({
+    session_id: input.sessionId, block_exercise_id: input.blockExerciseId, exercise_id: input.exerciseId,
+    set_number: input.setNumber, reps: input.reps, weight_kg: input.weightKg, done: input.done,
+  }, { onConflict: 'session_id,block_exercise_id,set_number' }));
+}
+
+/** Últimas series registradas de cada ejercicio (de cualquier sesión anterior), para precargar pesos. */
+export async function lastSetsByExercise(exerciseIds: string[], excludeSessionId?: string): Promise<Record<string, SetLog[]>> {
+  if (exerciseIds.length === 0) return {};
+  let q = supabase.from('set_logs').select('*').in('exercise_id', exerciseIds).eq('done', true)
+    .order('created_at', { ascending: false }).limit(300);
+  if (excludeSessionId) q = q.neq('session_id', excludeSessionId);
+  const rows: SetLog[] = unwrap(await q);
+  const out: Record<string, SetLog[]> = {};
+  for (const r of rows) {
+    const list = (out[r.exercise_id] ??= []);
+    if (list.length === 0 || list[0].session_id === r.session_id) list.push(r);
+  }
+  for (const k in out) out[k].sort((a, b) => a.set_number - b.set_number);
+  return out;
+}
+
+export async function sessionSets(sessionId: string): Promise<SetLog[]> {
+  return unwrap(await supabase.from('set_logs').select('*').eq('session_id', sessionId));
+}
+
+export async function recentSessions(limit = 10) {
+  return unwrap(await supabase.from('workout_sessions')
+    .select('id, started_at, finished_at, block:routine_blocks(name), routine:routines(name)')
+    .order('started_at', { ascending: false }).limit(limit)) as unknown as {
+      id: string; started_at: string; finished_at: string | null; block: { name: string } | null; routine: { name: string } | null;
+    }[];
+}
+
+// Progreso ---------------------------------------------------------------------------
+export async function exercisesWithHistory(): Promise<(Exercise & { sessions: number; best: number | null })[]> {
+  const exercises: Exercise[] = unwrap(await supabase.from('exercises').select('*').order('name'));
+  const logs: { exercise_id: string; session_id: string; weight_kg: number | null }[] =
+    unwrap(await supabase.from('set_logs').select('exercise_id, session_id, weight_kg').eq('done', true).limit(5000));
+  const stats = new Map<string, { sessions: Set<string>; best: number | null }>();
+  for (const l of logs) {
+    const s = stats.get(l.exercise_id) ?? { sessions: new Set(), best: null };
+    s.sessions.add(l.session_id);
+    if (l.weight_kg != null) s.best = Math.max(s.best ?? 0, Number(l.weight_kg));
+    stats.set(l.exercise_id, s);
+  }
+  return exercises
+    .filter((e) => stats.has(e.id))
+    .map((e) => ({ ...e, sessions: stats.get(e.id)!.sessions.size, best: stats.get(e.id)!.best }));
+}
+
+export type ProgressPoint = { date: string; maxKg: number; volume: number };
+
+export async function exerciseProgress(exerciseId: string): Promise<{ exercise: Exercise; points: ProgressPoint[] }> {
+  const exercise: Exercise = unwrap(await supabase.from('exercises').select('*').eq('id', exerciseId).single());
+  const logs: SetLog[] = unwrap(await supabase.from('set_logs').select('*').eq('exercise_id', exerciseId).eq('done', true).order('created_at'));
+  const bySession = new Map<string, ProgressPoint>();
+  for (const l of logs) {
+    const p = bySession.get(l.session_id) ?? { date: l.created_at, maxKg: 0, volume: 0 };
+    const kg = Number(l.weight_kg ?? 0);
+    p.maxKg = Math.max(p.maxKg, kg);
+    p.volume += kg * (l.reps ?? 0);
+    bySession.set(l.session_id, p);
+  }
+  return { exercise, points: [...bySession.values()] };
+}
+
+export async function getBlockExercise(id: string): Promise<import('./types').BlockExercise> {
+  return unwrap(await supabase.from('block_exercises').select('*, exercise:exercises(*)').eq('id', id).single());
+}
+
+export async function getExercise(id: string): Promise<Exercise> {
+  return unwrap(await supabase.from('exercises').select('*').eq('id', id).single());
+}
+
+export async function getBlock(id: string): Promise<import('./types').Block> {
+  const b = unwrap(await supabase.from('routine_blocks').select('*, block_exercises(*, exercise:exercises(*))').eq('id', id).single()) as import('./types').Block;
+  b.block_exercises.sort((a, c) => a.position - c.position);
+  return b;
+}
+
+/** Sesión sin terminar de este bloque en las últimas 12 h (para retomar). */
+export async function openSessionForBlock(blockId: string): Promise<{ id: string } | null> {
+  const since = new Date(Date.now() - 12 * 3600_000).toISOString();
+  return unwrap(await supabase.from('workout_sessions').select('id').eq('block_id', blockId).is('finished_at', null)
+    .gte('started_at', since).order('started_at', { ascending: false }).limit(1).maybeSingle());
+}

@@ -1,0 +1,209 @@
+import React, { forwardRef, useState, type ReactNode } from 'react';
+import {
+  ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
+} from 'react-native';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+import { useTheme } from '@/providers/ThemeProvider';
+import { fonts, radius, space } from '@/lib/theme';
+import { Icon, type IconName } from './Icon';
+
+// Pantalla --------------------------------------------------------------------------
+export function Screen({
+  children, scroll = true, edges = ['top'], contentStyle,
+}: { children: ReactNode; scroll?: boolean; edges?: Edge[]; contentStyle?: StyleProp<ViewStyle> }) {
+  const { colors } = useTheme();
+  const inner = [{ padding: space.xl - 4, gap: space.lg, paddingBottom: 48 }, contentStyle];
+  return (
+    <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: colors.bg }}>
+      {scroll ? (
+        <ScrollView contentContainerStyle={inner} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+      ) : (
+        <View style={[{ flex: 1 }, inner]}>{children}</View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+// Texto -----------------------------------------------------------------------------
+type TextProps = { children: ReactNode; style?: StyleProp<TextStyle>; color?: string; numberOfLines?: number };
+
+/** Títulos en Anton, en mayúsculas. */
+export function Display({ children, size = 32, style, color, numberOfLines }: TextProps & { size?: number }) {
+  const { colors } = useTheme();
+  return (
+    <Text accessibilityRole="header" numberOfLines={numberOfLines}
+      style={[{ fontFamily: fonts.display, fontSize: size, lineHeight: size * 1.12, color: color ?? colors.ink, textTransform: 'uppercase', letterSpacing: 0.3 }, style]}>
+      {children}
+    </Text>
+  );
+}
+
+export function Body({ children, style, color, numberOfLines, weight = 'regular', size = 15 }:
+  TextProps & { weight?: 'regular' | 'medium' | 'semibold' | 'bold'; size?: number }) {
+  const { colors } = useTheme();
+  const family = { regular: fonts.body, medium: fonts.medium, semibold: fonts.semibold, bold: fonts.bold }[weight];
+  return (
+    <Text numberOfLines={numberOfLines} style={[{ fontFamily: family, fontSize: size, lineHeight: size * 1.4, color: color ?? colors.ink }, style]}>
+      {children}
+    </Text>
+  );
+}
+
+export function Label({ children, color, style }: TextProps) {
+  const { colors } = useTheme();
+  return (
+    <Text style={[{ fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase', color: color ?? colors.muted }, style]}>
+      {children}
+    </Text>
+  );
+}
+
+// Presionable con leve compresión (micro-interacción de la propuesta) ----------------
+export function PressableScale({ style, onPressIn, onPressOut, haptic, ...props }:
+  PressableProps & { style?: StyleProp<ViewStyle>; haptic?: boolean }) {
+  const [scale] = useState(() => new Animated.Value(1));
+  const to = (v: number) => Animated.spring(scale, { toValue: v, useNativeDriver: true, speed: 40, bounciness: 8 }).start();
+  return (
+    <Pressable
+      {...props}
+      onPressIn={(e) => { to(0.97); if (haptic) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onPressIn?.(e); }}
+      onPressOut={(e) => { to(1); onPressOut?.(e); }}>
+      <Animated.View style={[style, { transform: [{ scale }] }]}>{props.children as ReactNode}</Animated.View>
+    </Pressable>
+  );
+}
+
+// Botones -----------------------------------------------------------------------------
+type ButtonVariant = 'primary' | 'ink' | 'soft' | 'ghost' | 'danger';
+
+export function Button({
+  title, onPress, variant = 'primary', icon, loading, disabled, style, size = 'lg',
+}: {
+  title: string; onPress?: () => void; variant?: ButtonVariant; icon?: IconName; loading?: boolean;
+  disabled?: boolean; style?: StyleProp<ViewStyle>; size?: 'md' | 'lg';
+}) {
+  const { colors } = useTheme();
+  const bg = { primary: colors.accent, ink: colors.ink, soft: colors.block, ghost: 'transparent', danger: 'transparent' }[variant];
+  const fg = { primary: colors.onAccent, ink: colors.bg, soft: colors.ink, ghost: colors.ink, danger: colors.danger }[variant];
+  const off = disabled || loading;
+  return (
+    <PressableScale
+      accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!off, busy: !!loading }}
+      onPress={off ? undefined : onPress} haptic={variant === 'primary'}
+      style={[{
+        height: size === 'lg' ? 54 : 44, paddingHorizontal: size === 'lg' ? 24 : 18, borderRadius: radius.pill, backgroundColor: bg,
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: off ? 0.55 : 1,
+        borderWidth: variant === 'danger' ? 1 : 0, borderColor: colors.danger,
+      }, style]}>
+      {loading ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} color={fg} size={18} /> : null}
+      <Text style={{
+        fontFamily: fonts.bold, fontSize: size === 'lg' ? 16 : 14, color: fg,
+        textTransform: variant === 'primary' || variant === 'ink' ? 'uppercase' : 'none', letterSpacing: variant === 'primary' || variant === 'ink' ? 1 : 0,
+      }}>
+        {title}
+      </Text>
+    </PressableScale>
+  );
+}
+
+export function IconButton({ icon, label, onPress, variant = 'soft', size = 44 }:
+  { icon: IconName; label: string; onPress?: () => void; variant?: 'soft' | 'accent' | 'plain'; size?: number }) {
+  const { colors } = useTheme();
+  const bg = { soft: colors.block, accent: colors.accent, plain: 'transparent' }[variant];
+  const fg = variant === 'accent' ? colors.onAccent : colors.ink;
+  return (
+    <PressableScale accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6}
+      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={icon} color={fg} size={size * 0.42} />
+    </PressableScale>
+  );
+}
+
+// Tarjetas ------------------------------------------------------------------------------
+export function Card({ children, style, inset }: { children: ReactNode; style?: StyleProp<ViewStyle>; inset?: boolean }) {
+  const { colors } = useTheme();
+  return (
+    <View style={[{ backgroundColor: inset ? colors.bg : colors.block, borderRadius: inset ? radius.md : radius.xl, padding: space.lg, gap: space.md }, style]}>
+      {children}
+    </View>
+  );
+}
+
+// Campos ----------------------------------------------------------------------------------
+export const Field = forwardRef<React.ComponentRef<typeof TextInput>, TextInputProps & { label: string; hint?: string; error?: string | null }>(
+  function Field({ label, hint, error, style, ...props }, ref) {
+    const { colors } = useTheme();
+    return (
+      <View style={{ gap: 6 }}>
+        <Label>{label}</Label>
+        <TextInput
+          ref={ref}
+          placeholderTextColor={colors.muted}
+          accessibilityLabel={label}
+          {...props}
+          style={[{
+            minHeight: 52, borderRadius: radius.md, backgroundColor: colors.block, color: colors.ink, paddingHorizontal: 16,
+            paddingVertical: props.multiline ? 14 : 0, fontFamily: fonts.medium, fontSize: 16,
+            borderWidth: 1.5, borderColor: error ? colors.danger : 'transparent', textAlignVertical: props.multiline ? 'top' : 'center',
+          }, style]}
+        />
+        {error ? <Body size={13} color={colors.danger}>{error}</Body> : hint ? <Body size={13} color={colors.muted}>{hint}</Body> : null}
+      </View>
+    );
+  },
+);
+
+// Pestañas tipo píldora ---------------------------------------------------------------------
+export function PillTabs<T extends string>({ items, value, onChange }: { items: { key: T; label: string }[]; value: T; onChange: (k: T) => void }) {
+  const { colors } = useTheme();
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+      {items.map((it) => {
+        const on = it.key === value;
+        return (
+          <PressableScale key={it.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(it.key)}
+            style={{ minHeight: 40, paddingHorizontal: 16, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? colors.ink : colors.block }}>
+            <Text style={{ fontFamily: on ? fonts.bold : fonts.medium, fontSize: 14, color: on ? colors.bg : colors.muted }}>{it.label}</Text>
+          </PressableScale>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+// Estados ---------------------------------------------------------------------------------
+export function Loading() {
+  const { colors } = useTheme();
+  return <View style={styles.center}><ActivityIndicator color={colors.ink} size="large" /></View>;
+}
+
+export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const { colors } = useTheme();
+  const msg = error instanceof Error ? error.message : String(error);
+  return (
+    <Card style={{ borderWidth: 1, borderColor: colors.danger }}>
+      <Body weight="semibold" color={colors.danger}>Algo salió mal</Body>
+      <Body size={14} color={colors.muted}>{msg}</Body>
+      {onRetry ? <Button title="Reintentar" variant="soft" size="md" onPress={onRetry} /> : null}
+    </Card>
+  );
+}
+
+export function Empty({ title, text, action }: { title: string; text: string; action?: ReactNode }) {
+  const { colors } = useTheme();
+  return (
+    <Card style={{ alignItems: 'flex-start', gap: space.sm, padding: space.xl }}>
+      <Display size={24}>{title}</Display>
+      <Body color={colors.muted}>{text}</Body>
+      {action}
+    </Card>
+  );
+}
+
+export function Row({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[{ flexDirection: 'row', alignItems: 'center', gap: space.sm }, style]}>{children}</View>;
+}
+
+const styles = StyleSheet.create({ center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 } });
