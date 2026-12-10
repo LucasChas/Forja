@@ -1,0 +1,18 @@
+# Mockups con datos de ejemplo
+
+Capturas de la app real (rama `Develop`) con datos inventados, en modo claro y oscuro:
+una rutina de 3 días más entrada en calor y core, y 6 semanas de entrenamientos
+(3 por semana, una falta y una semana de descarga).
+
+| Pantalla | Claro | Oscuro |
+|---|---|---|
+| Hoy | ![](01-hoy-light.jpg) | ![](01-hoy-dark.jpg) |
+| Rutinas | ![](02-rutinas-light.jpg) | ![](02-rutinas-dark.jpg) |
+| Detalle de rutina | ![](03-rutina-detalle-light.jpg) | ![](03-rutina-detalle-dark.jpg) |
+| Entrenamiento en curso | ![](04-entrenamiento-light.jpg) | ![](04-entrenamiento-dark.jpg) |
+| Progreso | ![](05-progreso-light.jpg) | ![](05-progreso-dark.jpg) |
+| Press de banca | ![](06-progreso-press-banca-light.jpg) | ![](06-progreso-press-banca-dark.jpg) |
+| Sentadilla | ![](07-progreso-sentadilla-light.jpg) | ![](07-progreso-sentadilla-dark.jpg) |
+| Perfil | ![](08-perfil-light.jpg) | ![](08-perfil-dark.jpg) |
+
+Son capturas de la versión web, así que no muestran la barra de los botones del teléfono.

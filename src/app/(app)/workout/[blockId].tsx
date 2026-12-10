@@ -161,7 +161,7 @@ function SetRow({ n, state, onReps, onKg, onToggle, onCommit }: {
   const { colors } = useTheme();
   const fg = state.done ? colors.bg : colors.ink;
   const input = {
-    flex: 1, height: 44, borderRadius: radius.sm, paddingHorizontal: 12, fontFamily: fonts.semibold, fontSize: 17,
+    flex: 1, minWidth: 0, height: 44, borderRadius: radius.sm, paddingHorizontal: 12, fontFamily: fonts.semibold, fontSize: 17,
     color: fg, backgroundColor: state.done ? 'transparent' : colors.block,
   } as const;
   return (
