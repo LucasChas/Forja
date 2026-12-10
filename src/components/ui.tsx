@@ -133,22 +133,43 @@ export function Card({ children, style, inset }: { children: ReactNode; style?: 
 
 // Campos ----------------------------------------------------------------------------------
 export const Field = forwardRef<React.ComponentRef<typeof TextInput>, TextInputProps & { label: string; hint?: string; error?: string | null }>(
-  function Field({ label, hint, error, style, ...props }, ref) {
+  function Field({ label, hint, error, style, secureTextEntry, ...props }, ref) {
     const { colors } = useTheme();
+    // Los campos de contraseña muestran un "ojito" para ver u ocultar lo escrito.
+    const isPassword = !!secureTextEntry;
+    const [visible, setVisible] = useState(false);
     return (
       <View style={{ gap: 6 }}>
         <Label>{label}</Label>
-        <TextInput
-          ref={ref}
-          placeholderTextColor={colors.muted}
-          accessibilityLabel={label}
-          {...props}
-          style={[{
-            minHeight: 52, borderRadius: radius.md, backgroundColor: colors.block, color: colors.ink, paddingHorizontal: 16,
-            paddingVertical: props.multiline ? 14 : 0, fontFamily: fonts.medium, fontSize: 16,
-            borderWidth: 1.5, borderColor: error ? colors.danger : 'transparent', textAlignVertical: props.multiline ? 'top' : 'center',
-          }, style]}
-        />
+        <View style={{ justifyContent: 'center' }}>
+          <TextInput
+            ref={ref}
+            placeholderTextColor={colors.muted}
+            accessibilityLabel={label}
+            autoCorrect={isPassword ? false : undefined}
+            {...props}
+            secureTextEntry={isPassword && !visible}
+            style={[{
+              minHeight: 52, borderRadius: radius.md, backgroundColor: colors.block, color: colors.ink, paddingHorizontal: 16,
+              paddingRight: isPassword ? 56 : 16,
+              paddingVertical: props.multiline ? 14 : 0, fontFamily: fonts.medium, fontSize: 16,
+              borderWidth: 1.5, borderColor: error ? colors.danger : 'transparent', textAlignVertical: props.multiline ? 'top' : 'center',
+            }, style]}
+          />
+          {isPassword ? (
+            <Pressable
+              onPress={() => { Haptics.selectionAsync().catch(() => {}); setVisible((v) => !v); }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+              style={({ pressed }) => ({
+                position: 'absolute', right: 6, width: 44, height: 44, borderRadius: radius.sm,
+                alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1,
+              })}>
+              <Icon name={visible ? 'eyeOff' : 'eye'} size={22} color={colors.muted} />
+            </Pressable>
+          ) : null}
+        </View>
         {error ? <Body size={13} color={colors.danger}>{error}</Body> : hint ? <Body size={13} color={colors.muted}>{hint}</Body> : null}
       </View>
     );
