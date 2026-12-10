@@ -15,6 +15,26 @@ export default function SignUp() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [info, setInfo] = useState<string | null>(null);
+
+  async function verify() {
+    setError(null);
+    if (code.trim().length < 6) return setError('Ingresá el código que te llegó por email.');
+    setLoading(true);
+    const { error } = await supabase.auth.verifyOtp({ email: sentTo!, token: code.trim(), type: 'email' });
+    setLoading(false);
+    if (error) return setError(authErrorMessage(error));
+    // Con la sesión iniciada, el layout raíz lleva a la app.
+  }
+
+  async function resend() {
+    setError(null);
+    setInfo(null);
+    const { error } = await supabase.auth.resend({ type: 'signup', email: sentTo! });
+    if (error) return setError(authErrorMessage(error));
+    setInfo('Te enviamos un código nuevo.');
+  }
 
   async function submit() {
     setError(null);
@@ -33,14 +53,20 @@ export default function SignUp() {
 
   if (sentTo) {
     return (
-      <Screen contentStyle={{ paddingTop: 48 }}>
-        <Display size={36}>Revisá tu email</Display>
-        <Card>
-          <Body>Te enviamos un enlace de confirmación a <Body weight="bold">{sentTo}</Body>.</Body>
-          <Body color={colors.muted} size={14}>Cuando lo confirmes, volvé e iniciá sesión.</Body>
-        </Card>
-        <Button title="Ir a iniciar sesión" onPress={() => router.replace('/sign-in')} />
-      </Screen>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Screen contentStyle={{ paddingTop: 48 }}>
+          <Display size={36}>Activá tu cuenta</Display>
+          <Card>
+            <Body>Te enviamos un código de 6 dígitos a <Body weight="bold">{sentTo}</Body>.</Body>
+            <Body color={colors.muted} size={14}>Si no lo ves, revisá la carpeta de spam.</Body>
+          </Card>
+          <Field label="Código" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code"
+            textContentType="oneTimeCode" maxLength={10} error={error} hint={info ?? undefined} onSubmitEditing={verify} />
+          <Button title="Confirmar cuenta" onPress={verify} loading={loading} />
+          <Button title="Reenviar código" variant="ghost" size="md" onPress={resend} />
+          <Button title="Ya confirmé desde el mail: iniciar sesión" variant="soft" size="md" onPress={() => router.replace('/sign-in')} />
+        </Screen>
+      </KeyboardAvoidingView>
     );
   }
 

@@ -44,6 +44,9 @@ supabase/
    - **Subject:** `Tu código de FORJA: {{ .Token }}`
    - **Body:** pegá `supabase/templates/recovery.html` (diseño D3, con el código grande y aviso de seguridad).
    La app usa el código en lugar del enlace, así funciona en Expo Go sin configurar enlaces profundos.
+   Con el mismo diseño, en la misma sección:
+   - **Confirm signup:** Subject `Activá tu cuenta de FORJA: {{ .Token }}`, Body `supabase/templates/confirmation.html` (la app pide el código al registrarse; el botón del mail también confirma).
+   - **Change email address:** Subject `Confirmá tu nuevo email en FORJA`, Body `supabase/templates/email-change.html`.
 6. (Opcional) *Authentication* → *Sign In / Providers* → *Email*: desactivá *Confirm email* mientras probás.
 
 Con la CLI es equivalente: `supabase link`, `supabase db push`, `supabase secrets set ...` y `supabase functions deploy`.
