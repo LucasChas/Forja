@@ -20,6 +20,7 @@ export default function RoutineDetail() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['routine', id], queryFn: () => getRoutine(id) });
   const [editingName, setEditingName] = useState<string | null>(null);
+  const [editMode, setEditMode] = useState(false);
 
   const refresh = () => qc.invalidateQueries();
   const run = useMutation({
@@ -36,8 +37,12 @@ export default function RoutineDetail() {
     <Screen>
       <Row style={{ justifyContent: 'space-between' }}>
         <IconButton icon="chevronLeft" label="Volver" onPress={() => router.back()} />
-        <IconButton icon="trash" label="Eliminar rutina" onPress={() => confirm('Eliminar rutina', `Se borra “${r.name}” con sus bloques. El historial de entrenamientos se conserva.`, () =>
-          run.mutate(async () => { await deleteRoutine(r.id); router.back(); }))} />
+        <Row>
+          <Button title={editMode ? 'Listo' : 'Editar'} icon={editMode ? 'check' : 'edit'} variant={editMode ? 'ink' : 'soft'} size="md"
+            onPress={() => setEditMode((v) => !v)} />
+          {editMode ? <IconButton icon="trash" label="Eliminar rutina" onPress={() => confirm('Eliminar rutina', `Se borra “${r.name}” con sus bloques. El historial de entrenamientos se conserva.`, () =>
+          run.mutate(async () => { await deleteRoutine(r.id); router.back(); }))} /> : null}
+        </Row>
       </Row>
 
       {editingName != null ? (
@@ -59,16 +64,20 @@ export default function RoutineDetail() {
       )}
 
       {r.routine_blocks.map((b) => (
-        <BlockSection key={b.id} block={b} onMutate={(fn) => run.mutate(fn)} />
+        <BlockSection key={b.id} block={b} editMode={editMode} onMutate={(fn) => run.mutate(fn)} />
       ))}
 
-      <Button title="Agregar bloque" icon="plus" variant="soft"
-        onPress={() => run.mutate(() => addBlock(r.id, 'day', `Día ${r.routine_blocks.filter((b) => b.kind === 'day').length + 1}`, r.routine_blocks.length))} />
+      {editMode ? (
+        <Button title="Agregar bloque" icon="plus" variant="soft"
+          onPress={() => run.mutate(() => addBlock(r.id, 'day', `Día ${r.routine_blocks.filter((b) => b.kind === 'day').length + 1}`, r.routine_blocks.length))} />
+      ) : (
+        <Body size={13} color={colors.muted} style={{ textAlign: 'center' }}>Tocá “Editar” para agregar, ordenar o quitar ejercicios y bloques.</Body>
+      )}
     </Screen>
   );
 }
 
-function BlockSection({ block, onMutate }: { block: Block; onMutate: (fn: () => Promise<unknown>) => void }) {
+function BlockSection({ block, editMode, onMutate }: { block: Block; editMode: boolean; onMutate: (fn: () => Promise<unknown>) => void }) {
   const { colors } = useTheme();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(block.name);
@@ -76,7 +85,7 @@ function BlockSection({ block, onMutate }: { block: Block; onMutate: (fn: () => 
 
   return (
     <View style={{ gap: 12, marginTop: 12 }}>
-      {editing ? (
+      {editing && editMode ? (
         <Card>
           <Field label="Nombre del bloque" value={name} onChangeText={setName} />
           <PillTabs<BlockKind> items={[{ key: 'warmup', label: 'Calentamiento / core' }, { key: 'day', label: 'Día de entrenamiento' }]}
@@ -93,13 +102,13 @@ function BlockSection({ block, onMutate }: { block: Block; onMutate: (fn: () => 
             <Label>{block.kind === 'warmup' ? 'Calentamiento / core' : 'Día'}</Label>
             <Display size={28}>{block.name}</Display>
           </View>
-          <IconButton icon="edit" label={`Editar bloque ${block.name}`} onPress={() => setEditing(true)} />
+          {editMode ? <IconButton icon="edit" label={`Editar bloque ${block.name}`} onPress={() => setEditing(true)} /> : null}
         </Row>
       )}
 
       {items.map((be, i) => (
         <ExerciseCard key={be.id} item={be} index={i}
-          footer={
+          footer={!editMode ? undefined : (
             <Row style={{ justifyContent: 'flex-end' }}>
               <IconButton icon="arrowUp" label="Subir" size={40} onPress={() => onMutate(() => moveBlockExercise(items, i, i - 1))} />
               <IconButton icon="arrowDown" label="Bajar" size={40} onPress={() => onMutate(() => moveBlockExercise(items, i, i + 1))} />
@@ -108,11 +117,13 @@ function BlockSection({ block, onMutate }: { block: Block; onMutate: (fn: () => 
               <IconButton icon="trash" label={`Eliminar ${be.exercise.name}`} size={40}
                 onPress={() => confirm('Eliminar ejercicio', `Se quita “${be.exercise.name}” de ${block.name}.`, () => onMutate(() => deleteBlockExercise(be.id)))} />
             </Row>
-          }
+          )}
         />
       ))}
-      <Button title="Agregar ejercicio" icon="plus" variant="soft" size="md"
-        onPress={() => router.push({ pathname: '/exercise/edit', params: { blockId: block.id, position: String(items.length) } })} />
+      {editMode ? (
+        <Button title="Agregar ejercicio" icon="plus" variant="soft" size="md"
+          onPress={() => router.push({ pathname: '/exercise/edit', params: { blockId: block.id, position: String(items.length) } })} />
+      ) : null}
     </View>
   );
 }

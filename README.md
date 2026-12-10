@@ -36,6 +36,7 @@ supabase/
 
 1. **Proyecto:** en tu organización, *New project* → nombre `forja`, región *South America (São Paulo)*, guardá la contraseña de la base.
 2. **Base de datos:** *SQL Editor* → *New query* → pegá todo `supabase/migrations/20261210000000_init.sql` → *Run*. Crea tablas, RLS, el bucket `routine-files` y sus políticas.
+   Después corré, en orden y una sola vez cada uno, los demás archivos de `supabase/migrations/` (por ejemplo `20261211000000_set_target_reps.sql`, que guarda el objetivo de reps de cada serie).
 3. **Secretos:** *Edge Functions* → *Secrets* → agregá `GEMINI_API_KEY` y `YOUTUBE_API_KEY` (opcional `GEMINI_MODEL`, por defecto `gemini-2.5-flash`).
    - Gemini: clave en [Google AI Studio](https://aistudio.google.com/apikey).
    - YouTube: [Google Cloud Console](https://console.cloud.google.com) → habilitar *YouTube Data API v3* → *Credentials* → *API key*. Cuota gratis: 10.000 unidades/día; cada búsqueda cuesta 100, por eso hay caché compartida de 30 días.

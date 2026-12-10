@@ -22,7 +22,29 @@ export function decodeEntities(s: string) {
 
 export function formatKg(n: number | null | undefined) {
   if (n == null) return '—';
-  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',');
+  // Hasta 2 decimales: con discos de 1,25 kg importa ver 18,75 y no 18,8.
+  return String(Number(n.toFixed(2))).replace('.', ',');
+}
+
+/** "72,5 × 12", o "12 reps" si la serie no tiene peso. */
+export function formatSet(kg: number | null | undefined, reps: number | null | undefined) {
+  const r = reps ?? '–';
+  return kg ? `${formatKg(kg)} × ${r}` : `${r} reps`;
+}
+
+/** Miles con punto: 12.450 */
+export function formatInt(n: number) {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+export function formatDuration(min: number | null | undefined) {
+  if (min == null || min <= 0) return null;
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`;
+}
+
+export function shortDate(iso: string) {
+  return new Date(iso).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 export function parseDecimal(s: string): number | null {

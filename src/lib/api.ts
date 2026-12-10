@@ -2,6 +2,10 @@ import { File } from 'expo-file-system';
 import { supabase, unwrap } from './supabase';
 import { parseScheme } from './reps';
 import { normalizeName, decodeEntities } from './text';
+import {
+  isBodyweight, mainMetric, records, streak, summarize, weeks,
+  type ExerciseSession, type LogRow, type Metric, type PersonalRecord, type SessionRow, type Week,
+} from './stats';
 import type {
   Block, BlockKind, DraftRoutine, Exercise, Profile, Routine, RoutineWithBlocks, SetLog, YoutubeVideo,
 } from './types';
@@ -209,12 +213,23 @@ export async function finishSession(id: string) {
 }
 
 export async function upsertSet(input: {
-  sessionId: string; blockExerciseId: string; exerciseId: string; setNumber: number; reps: number | null; weightKg: number | null; done: boolean;
+  sessionId: string; blockExerciseId: string; exerciseId: string; setNumber: number;
+  reps: number | null; targetReps: number | null; weightKg: number | null; done: boolean;
 }) {
-  unwrap(await supabase.from('set_logs').upsert({
+  const row = {
     session_id: input.sessionId, block_exercise_id: input.blockExerciseId, exercise_id: input.exerciseId,
     set_number: input.setNumber, reps: input.reps, weight_kg: input.weightKg, done: input.done,
-  }, { onConflict: 'session_id,block_exercise_id,set_number' }));
+    target_reps: input.targetReps,
+  };
+  const opts = { onConflict: 'session_id,block_exercise_id,set_number' };
+  const res = await supabase.from('set_logs').upsert(row, opts);
+  // Si todavía no se aplicó la migración de target_reps, se guarda igual sin esa columna.
+  if (res.error && /target_reps/.test(res.error.message)) {
+    const { target_reps: _omit, ...legacy } = row;
+    unwrap(await supabase.from('set_logs').upsert(legacy, opts));
+    return;
+  }
+  unwrap(res);
 }
 
 /** Últimas series registradas de cada ejercicio (de cualquier sesión anterior), para precargar pesos. */
@@ -246,36 +261,116 @@ export async function recentSessions(limit = 10) {
 }
 
 // Progreso ---------------------------------------------------------------------------
-export async function exercisesWithHistory(): Promise<(Exercise & { sessions: number; best: number | null })[]> {
-  const exercises: Exercise[] = unwrap(await supabase.from('exercises').select('*').order('name'));
-  const logs: { exercise_id: string; session_id: string; weight_kg: number | null }[] =
-    unwrap(await supabase.from('set_logs').select('exercise_id, session_id, weight_kg').eq('done', true).limit(5000));
-  const stats = new Map<string, { sessions: Set<string>; best: number | null }>();
-  for (const l of logs) {
-    const s = stats.get(l.exercise_id) ?? { sessions: new Set(), best: null };
-    s.sessions.add(l.session_id);
-    if (l.weight_kg != null) s.best = Math.max(s.best ?? 0, Number(l.weight_kg));
-    stats.set(l.exercise_id, s);
+type LogWithTarget = LogRow & { block_exercise: { reps: number[] } | null };
+
+/** Series hechas, con el objetivo de reps (de la serie o, si es vieja, de la rutina). */
+async function doneLogs(exerciseId?: string): Promise<LogRow[]> {
+  // Supabase devuelve como máximo 1000 filas por consulta: se lee en páginas.
+  const PAGE = 1000;
+  const rows: LogWithTarget[] = [];
+  for (let from = 0; ; from += PAGE) {
+    let q = supabase.from('set_logs').select('*, block_exercise:block_exercises(reps)').eq('done', true);
+    if (exerciseId) q = q.eq('exercise_id', exerciseId);
+    const page: LogWithTarget[] = unwrap(await q.order('created_at').order('id').range(from, from + PAGE - 1));
+    rows.push(...page);
+    if (page.length < PAGE) break;
   }
-  return exercises
-    .filter((e) => stats.has(e.id))
-    .map((e) => ({ ...e, sessions: stats.get(e.id)!.sessions.size, best: stats.get(e.id)!.best }));
+  return rows.map(({ block_exercise, ...l }) => ({
+    ...l,
+    target_reps: l.target_reps ?? block_exercise?.reps?.[l.set_number - 1] ?? null,
+  }));
 }
 
-export type ProgressPoint = { date: string; maxKg: number; volume: number };
+async function finishedSessions(): Promise<SessionRow[]> {
+  return unwrap(await supabase.from('workout_sessions').select('id, started_at, finished_at, block_id')
+    .not('finished_at', 'is', null).order('started_at'));
+}
 
-export async function exerciseProgress(exerciseId: string): Promise<{ exercise: Exercise; points: ProgressPoint[] }> {
-  const exercise: Exercise = unwrap(await supabase.from('exercises').select('*').eq('id', exerciseId).single());
-  const logs: SetLog[] = unwrap(await supabase.from('set_logs').select('*').eq('exercise_id', exerciseId).eq('done', true).order('created_at'));
-  const bySession = new Map<string, ProgressPoint>();
+export type ExerciseOverview = {
+  exercise: Exercise;
+  sessions: number;
+  metric: Metric;
+  last: number;
+  best: number;
+  /** Cambio de la última sesión contra la anterior. */
+  delta: number | null;
+  spark: number[];
+};
+
+export type ProgressOverview = {
+  weeklyTarget: number;
+  weeks: Week[];
+  streak: number;
+  totalSessions: number;
+  records: (PersonalRecord & { name: string })[];
+  groups: { title: string; items: ExerciseOverview[] }[];
+};
+
+export async function progressOverview(): Promise<ProgressOverview> {
+  const [exercises, sessions, logs, routine] = await Promise.all([
+    supabase.from('exercises').select('*').order('name').then(unwrap) as Promise<Exercise[]>,
+    finishedSessions(),
+    doneLogs(),
+    getActiveRoutine(),
+  ]);
+  const sessionMap = new Map(sessions.map((s) => [s.id, s]));
+  const byExercise = new Map<string, LogRow[]>();
+  const volumeBySession = new Map<string, number>();
   for (const l of logs) {
-    const p = bySession.get(l.session_id) ?? { date: l.created_at, maxKg: 0, volume: 0 };
-    const kg = Number(l.weight_kg ?? 0);
-    p.maxKg = Math.max(p.maxKg, kg);
-    p.volume += kg * (l.reps ?? 0);
-    bySession.set(l.session_id, p);
+    (byExercise.get(l.exercise_id) ?? byExercise.set(l.exercise_id, []).get(l.exercise_id)!).push(l);
+    volumeBySession.set(l.session_id, (volumeBySession.get(l.session_id) ?? 0) + Number(l.weight_kg ?? 0) * (l.reps ?? 0));
   }
-  return { exercise, points: [...bySession.values()] };
+
+  const overview = new Map<string, ExerciseOverview>();
+  const allRecords: (PersonalRecord & { name: string })[] = [];
+  for (const e of exercises) {
+    const rows = byExercise.get(e.id);
+    if (!rows?.length) continue;
+    const ss = summarize(rows, sessionMap);
+    const metric = mainMetric(ss);
+    const values = ss.map((x) => x[metric]);
+    overview.set(e.id, {
+      exercise: e, sessions: ss.length, metric,
+      last: values.at(-1) ?? 0, best: Math.max(...values),
+      delta: values.length > 1 ? values.at(-1)! - values.at(-2)! : null,
+      spark: values.slice(-8),
+    });
+    allRecords.push(...records(e.id, ss).map((r) => ({ ...r, name: e.name })));
+  }
+
+  // Agrupado como la rutina activa; lo demás va a "Otros ejercicios".
+  const used = new Set<string>();
+  const groups: ProgressOverview['groups'] = [];
+  for (const b of routine?.routine_blocks ?? []) {
+    const items = b.block_exercises.map((be) => be.exercise_id)
+      .filter((id) => overview.has(id) && !used.has(id))
+      .map((id) => { used.add(id); return overview.get(id)!; });
+    if (items.length) groups.push({ title: b.name, items });
+  }
+  const rest = [...overview.values()].filter((o) => !used.has(o.exercise.id));
+  if (rest.length) groups.push({ title: groups.length ? 'Otros ejercicios' : 'Ejercicios', items: rest });
+
+  const weeklyTarget = routine?.routine_blocks.filter((b) => b.kind === 'day').length || 3;
+  const list = weeks(sessions, volumeBySession, 8);
+  const since = Date.now() - 30 * 86400_000;
+  return {
+    weeklyTarget,
+    weeks: list,
+    streak: streak(list, weeklyTarget),
+    totalSessions: sessions.length,
+    records: allRecords.filter((r) => Date.parse(r.date) >= since).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5),
+    groups,
+  };
+}
+
+export async function exerciseProgress(exerciseId: string): Promise<{ exercise: Exercise; sessions: ExerciseSession[]; bodyweight: boolean }> {
+  const [exercise, logs, sessions] = await Promise.all([
+    getExercise(exerciseId),
+    doneLogs(exerciseId),
+    finishedSessions(),
+  ]);
+  const ss = summarize(logs, new Map(sessions.map((s) => [s.id, s])));
+  return { exercise, sessions: ss, bodyweight: isBodyweight(ss) };
 }
 
 export async function getBlockExercise(id: string): Promise<import('./types').BlockExercise> {

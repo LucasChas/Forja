@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getActiveRoutine, getProfile, recentSessions } from '@/lib/api';
 import { Body, Button, Display, Empty, ErrorBox, Label, Loading, PillTabs, Row, Screen } from '@/components/ui';
 import { ExerciseCard } from '@/components/ExerciseCard';
+import { formatDuration, shortDate } from '@/lib/text';
 import { useTheme } from '@/providers/ThemeProvider';
 
 export default function Today() {
@@ -75,10 +76,15 @@ export default function Today() {
           <Label>Últimos entrenamientos</Label>
           {sessions.data.map((s) => (
             <Row key={s.id} style={{ justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-              <Body weight="semibold">{s.block?.name ?? 'Entrenamiento'}</Body>
-              <Body color={colors.muted} size={14}>
-                {new Date(s.started_at).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' })}
-              </Body>
+              <View style={{ flex: 1 }}>
+                <Body weight="semibold">{s.block?.name ?? 'Entrenamiento'}</Body>
+                <Body color={colors.muted} size={13}>
+                  {s.finished_at
+                    ? `${formatDuration(Math.round((Date.parse(s.finished_at) - Date.parse(s.started_at)) / 60000)) ?? 'Terminado'}`
+                    : 'Sin terminar'}
+                </Body>
+              </View>
+              <Body color={colors.muted} size={14}>{shortDate(s.started_at)}</Body>
             </Row>
           ))}
         </View>

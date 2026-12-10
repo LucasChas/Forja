@@ -56,6 +56,8 @@ export type SetLog = {
   set_number: number;
   reps: number | null;
   weight_kg: number | null;
+  /** Reps que pedía la rutina para esa serie (puede faltar en series viejas). */
+  target_reps?: number | null;
   done: boolean;
   created_at: string;
 };

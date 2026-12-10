@@ -2,7 +2,8 @@
 
 Capturas de la app real (rama `Develop`) con datos inventados, en modo claro y oscuro:
 una rutina de 3 días más entrada en calor y core, y 6 semanas de entrenamientos
-(3 por semana, una falta y una semana de descarga).
+(3 por semana, una falta y una semana de descarga), con series en las que
+faltaron o sobraron reps respecto del objetivo.
 
 | Pantalla | Claro | Oscuro |
 |---|---|---|
@@ -12,7 +13,7 @@ una rutina de 3 días más entrada en calor y core, y 6 semanas de entrenamiento
 | Entrenamiento en curso | ![](04-entrenamiento-light.jpg) | ![](04-entrenamiento-dark.jpg) |
 | Progreso | ![](05-progreso-light.jpg) | ![](05-progreso-dark.jpg) |
 | Press de banca | ![](06-progreso-press-banca-light.jpg) | ![](06-progreso-press-banca-dark.jpg) |
-| Sentadilla | ![](07-progreso-sentadilla-light.jpg) | ![](07-progreso-sentadilla-dark.jpg) |
+| Dominadas (sin peso) | ![](07-progreso-dominadas-light.jpg) | ![](07-progreso-dominadas-dark.jpg) |
 | Perfil | ![](08-perfil-light.jpg) | ![](08-perfil-dark.jpg) |
 
 Son capturas de la versión web, así que no muestran la barra de los botones del teléfono.
