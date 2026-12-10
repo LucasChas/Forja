@@ -21,6 +21,13 @@ const paths = {
   clock: [<Circle key="c" cx="12" cy="12" r="9" />, <Path key="p" d="M12 7v5l3 2" />],
   eye: [<Path key="p" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />, <Circle key="c" cx="12" cy="12" r="3" />],
   eyeOff: [<Path key="p" d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.6 3.6M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />],
+  mail: [<Path key="p" d="M3 6h18v12H3zM3 7l9 6 9-6" />],
+  lock: [<Path key="p" d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" />, <Path key="d" d="M12 15v2" />],
+  logout: [<Path key="p" d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" />],
+  sun: [<Circle key="c" cx="12" cy="12" r="4" />, <Path key="p" d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />],
+  moon: [<Path key="p" d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />],
+  phone: [<Path key="p" d="M7 3h10v18H7zM11 18h2" />],
+  shield: [<Path key="p" d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />, <Path key="c" d="M8.5 12l2.5 2.5 4.5-5" />],
   sparkle: [<Path key="p" d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" />],
 } as const;
 

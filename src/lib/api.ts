@@ -32,6 +32,21 @@ export async function updateProfile(patch: Partial<Omit<Profile, 'id'>>) {
   unwrap(await supabase.from('profiles').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id));
 }
 
+/** Resumen para la cabecera del perfil: entrenamientos terminados, rutinas y ejercicios del usuario. */
+export async function getProfileStats() {
+  const count = async (q: PromiseLike<{ count: number | null; error: unknown }>) => {
+    const { count: n, error } = await q;
+    if (error) throw error;
+    return n ?? 0;
+  };
+  const [workouts, routines, exercises] = await Promise.all([
+    count(supabase.from('workout_sessions').select('id', { count: 'exact', head: true }).not('finished_at', 'is', null)),
+    count(supabase.from('routines').select('id', { count: 'exact', head: true })),
+    count(supabase.from('exercises').select('id', { count: 'exact', head: true })),
+  ]);
+  return { workouts, routines, exercises };
+}
+
 // Rutinas -----------------------------------------------------------------------
 export async function listRoutines(): Promise<Routine[]> {
   return unwrap(await supabase.from('routines').select('*').order('created_at', { ascending: false }));

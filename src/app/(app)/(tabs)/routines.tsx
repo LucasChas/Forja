@@ -13,7 +13,7 @@ export default function Routines() {
   if (q.isLoading) return <Loading />;
 
   return (
-    <Screen>
+    <Screen inTabs>
       <Display size={40}>Rutinas</Display>
       <Row>
         <Button title="Importar" icon="upload" style={{ flex: 1 }} onPress={() => router.push('/import')} />

@@ -13,7 +13,7 @@ export default function Progress() {
   const q = useQuery({ queryKey: ['progress'], queryFn: exercisesWithHistory });
   if (q.isLoading) return <Loading />;
   return (
-    <Screen>
+    <Screen inTabs>
       <Display size={40}>Progreso</Display>
       {q.error ? <ErrorBox error={q.error} onRetry={q.refetch} /> : null}
       {q.data?.length === 0 ? <Empty title="Sin datos aún" text="Cuando completes series con peso, acá vas a ver cómo evoluciona cada ejercicio." /> : null}

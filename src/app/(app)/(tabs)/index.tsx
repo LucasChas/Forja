@@ -29,7 +29,7 @@ export default function Today() {
   const first = profile.data?.display_name?.split(' ')[0];
 
   return (
-    <Screen>
+    <Screen inTabs>
       <View style={{ gap: 4 }}>
         <Label>{first ? `Hola, ${first}` : 'Hoy'}</Label>
         <Display size={40}>{routine.data ? routine.data.name : 'Sin rutina activa'}</Display>

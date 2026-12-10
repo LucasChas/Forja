@@ -3,7 +3,7 @@ import {
   ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native';
-import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '@/providers/ThemeProvider';
 import { fonts, radius, space } from '@/lib/theme';
@@ -11,10 +11,13 @@ import { Icon, type IconName } from './Icon';
 
 // Pantalla --------------------------------------------------------------------------
 export function Screen({
-  children, scroll = true, edges = ['top'], contentStyle,
-}: { children: ReactNode; scroll?: boolean; edges?: Edge[]; contentStyle?: StyleProp<ViewStyle> }) {
+  children, scroll = true, edges = ['top'], contentStyle, inTabs = false,
+}: { children: ReactNode; scroll?: boolean; edges?: Edge[]; contentStyle?: StyleProp<ViewStyle>; inTabs?: boolean }) {
   const { colors } = useTheme();
-  const inner = [{ padding: space.xl - 4, gap: space.lg, paddingBottom: 48 }, contentStyle];
+  const insets = useSafeAreaInsets();
+  // Fuera de las pestañas, el contenido deja libre la zona de los botones del sistema (gestos o botones táctiles).
+  const bottomSafe = inTabs || edges.includes('bottom') ? 0 : insets.bottom;
+  const inner = [{ padding: space.xl - 4, gap: space.lg, paddingBottom: 48 + bottomSafe }, contentStyle];
   return (
     <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: colors.bg }}>
       {scroll ? (
@@ -60,17 +63,34 @@ export function Label({ children, color, style }: TextProps) {
   );
 }
 
+const OUTER_KEYS = new Set([
+  'flex', 'flexGrow', 'flexShrink', 'flexBasis', 'alignSelf', 'width', 'minWidth', 'maxWidth',
+  'margin', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'marginHorizontal', 'marginVertical',
+  'position', 'top', 'bottom', 'left', 'right', 'zIndex',
+]);
+
+function splitLayout(style: StyleProp<ViewStyle>) {
+  const flat = (StyleSheet.flatten(style) ?? {}) as Record<string, unknown>;
+  const outer: Record<string, unknown> = {};
+  const inner: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(flat)) (OUTER_KEYS.has(k) ? outer : inner)[k] = v;
+  return { outer: outer as ViewStyle, inner: inner as ViewStyle };
+}
+
 // Presionable con leve compresión (micro-interacción de la propuesta) ----------------
 export function PressableScale({ style, onPressIn, onPressOut, haptic, ...props }:
   PressableProps & { style?: StyleProp<ViewStyle>; haptic?: boolean }) {
   const [scale] = useState(() => new Animated.Value(1));
   const to = (v: number) => Animated.spring(scale, { toValue: v, useNativeDriver: true, speed: 40, bounciness: 8 }).start();
+  // El tamaño y la posición (flex, ancho, márgenes) van en el Pressable para que funcionen dentro de filas.
+  const { outer, inner } = splitLayout(style);
   return (
     <Pressable
+      style={outer}
       {...props}
       onPressIn={(e) => { to(0.97); if (haptic) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onPressIn?.(e); }}
       onPressOut={(e) => { to(1); onPressOut?.(e); }}>
-      <Animated.View style={[style, { transform: [{ scale }] }]}>{props.children as ReactNode}</Animated.View>
+      <Animated.View style={[inner, { transform: [{ scale }] }]}>{props.children as ReactNode}</Animated.View>
     </Pressable>
   );
 }
