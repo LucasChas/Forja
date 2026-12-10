@@ -1,7 +1,44 @@
 // Busca videos de técnica en YouTube para un ejercicio, con caché compartida.
 // La clave YOUTUBE_API_KEY vive solo aquí. Cada búsqueda cuesta 100 unidades de cuota.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { corsHeaders, json, normalizeName } from '../_shared/http.ts';
+
+// ---- utilidades compartidas (copiadas en cada función para poder pegarla sola en el panel) ----
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
+/** Clave publicable (nueva) o anon (anterior): la que tenga el proyecto. */
+function publicKey(): string {
+  const keys = Deno.env.get('SUPABASE_PUBLISHABLE_KEYS');
+  if (keys) { try { return JSON.parse(keys).default; } catch { /* sigue */ } }
+  return Deno.env.get('SUPABASE_ANON_KEY')!;
+}
+
+/** Clave secreta (nueva) o service_role (anterior). Solo en el servidor. */
+function secretKey(): string {
+  const keys = Deno.env.get('SUPABASE_SECRET_KEYS');
+  if (keys) { try { return JSON.parse(keys).default; } catch { /* sigue */ } }
+  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+}
+
+/** Minúsculas, sin acentos ni signos. Igual que src/lib/text.ts en la app. */
+function normalizeName(s: string) {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9ñ ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 const CACHE_DAYS = 30;
 
@@ -10,7 +47,7 @@ type Video = { videoId: string; title: string; channel: string; thumbnail: strin
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
-  const userClient = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+  const userClient = createClient(Deno.env.get('SUPABASE_URL')!, publicKey(), {
     global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
   });
   const { data: userData } = await userClient.auth.getUser();
@@ -21,7 +58,7 @@ Deno.serve(async (req) => {
   const query = normalizeName(name);
 
   // La caché la escribe solo el servidor (service role); los usuarios solo pueden leerla.
-  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, secretKey());
   const { data: cached } = await admin.from('youtube_cache').select('*').eq('query', query).maybeSingle();
   if (cached && Date.now() - new Date(cached.fetched_at).getTime() < CACHE_DAYS * 86400_000) {
     return json({ query, results: cached.results as Video[], cached: true });

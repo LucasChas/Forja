@@ -32,31 +32,28 @@ supabase/
 
 ## Puesta en marcha
 
-### 1. Supabase
+### 1. Supabase (desde el panel, sin CLI)
 
-1. Creá un proyecto en [supabase.com](https://supabase.com).
-2. Aplicá la migración `supabase/migrations/20261210000000_init.sql`, con la CLI (`supabase link` y `supabase db push`) o pegándola en el SQL Editor.
-3. Cargá los secretos de las funciones y desplegalas:
-   ```sh
-   supabase secrets set GEMINI_API_KEY=... YOUTUBE_API_KEY=...
-   # opcional: supabase secrets set GEMINI_MODEL=gemini-2.5-flash
-   supabase functions deploy parse-routine
-   supabase functions deploy youtube-search
-   ```
-   - Gemini: clave en Google AI Studio.
-   - YouTube: Google Cloud Console → habilitar *YouTube Data API v3* → crear clave. Cuota gratis: 10.000 unidades/día; cada búsqueda cuesta 100, por eso hay caché compartida de 30 días.
-4. **Recuperación de contraseña con código:** en *Authentication → Email Templates → Reset password*, incluí el código en la plantilla, por ejemplo:
+1. **Proyecto:** en tu organización, *New project* → nombre `forja`, región *South America (São Paulo)*, guardá la contraseña de la base.
+2. **Base de datos:** *SQL Editor* → *New query* → pegá todo `supabase/migrations/20261210000000_init.sql` → *Run*. Crea tablas, RLS, el bucket `routine-files` y sus políticas.
+3. **Secretos:** *Edge Functions* → *Secrets* → agregá `GEMINI_API_KEY` y `YOUTUBE_API_KEY` (opcional `GEMINI_MODEL`, por defecto `gemini-2.5-flash`).
+   - Gemini: clave en [Google AI Studio](https://aistudio.google.com/apikey).
+   - YouTube: [Google Cloud Console](https://console.cloud.google.com) → habilitar *YouTube Data API v3* → *Credentials* → *API key*. Cuota gratis: 10.000 unidades/día; cada búsqueda cuesta 100, por eso hay caché compartida de 30 días.
+4. **Funciones:** *Edge Functions* → *Deploy a new function* → *Via Editor*. Creá `parse-routine` y `youtube-search` pegando el `index.ts` de cada carpeta de `supabase/functions/` (cada archivo es autosuficiente). Dejá activada la verificación de JWT.
+5. **Recuperar contraseña con código:** *Authentication* → *Emails* → *Templates* → *Reset password*, e incluí el código:
    ```html
    <h2>Recuperá tu contraseña</h2>
    <p>Tu código es: <strong>{{ .Token }}</strong></p>
    ```
    La app usa el código en lugar del enlace, así funciona en Expo Go sin configurar enlaces profundos.
-5. (Opcional) En *Authentication → Providers → Email* podés desactivar "Confirm email" mientras probás.
+6. (Opcional) *Authentication* → *Sign In / Providers* → *Email*: desactivá *Confirm email* mientras probás.
+
+Con la CLI es equivalente: `supabase link`, `supabase db push`, `supabase secrets set ...` y `supabase functions deploy`.
 
 ### 2. App
 
 ```sh
-cp .env.example .env        # completá URL y clave publicable (Project Settings → API)
+cp .env.example .env        # URL y clave publicable: botón Connect del proyecto, o Settings → API Keys
 npm install
 npx expo start
 ```

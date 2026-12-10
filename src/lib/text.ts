@@ -1,4 +1,4 @@
-/** Minúsculas, sin acentos ni signos. Igual que supabase/functions/_shared/http.ts. */
+/** Minúsculas, sin acentos ni signos. Igual que normalizeName en supabase/functions/youtube-search/index.ts. */
 export function normalizeName(s: string) {
   return s
     .normalize('NFD')

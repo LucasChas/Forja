@@ -1,7 +1,33 @@
 // Lee un plan de entrenamiento (PDF/JPG/PNG) con Gemini y devuelve datos estructurados.
 // La clave GEMINI_API_KEY vive solo aquí (supabase secrets set GEMINI_API_KEY=...).
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { corsHeaders, json } from '../_shared/http.ts';
+
+// ---- utilidades compartidas (copiadas en cada función para poder pegarla sola en el panel) ----
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
+/** Clave publicable (nueva) o anon (anterior): la que tenga el proyecto. */
+function publicKey(): string {
+  const keys = Deno.env.get('SUPABASE_PUBLISHABLE_KEYS');
+  if (keys) { try { return JSON.parse(keys).default; } catch { /* sigue */ } }
+  return Deno.env.get('SUPABASE_ANON_KEY')!;
+}
+
+/** Clave secreta (nueva) o service_role (anterior). Solo en el servidor. */
+function secretKey(): string {
+  const keys = Deno.env.get('SUPABASE_SECRET_KEYS');
+  if (keys) { try { return JSON.parse(keys).default; } catch { /* sigue */ } }
+  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+}
 
 const MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash';
 
@@ -68,7 +94,7 @@ Deno.serve(async (req) => {
   if (!apiKey) return json({ error: 'Falta configurar GEMINI_API_KEY en el servidor.' }, 500);
 
   // Cliente con el token del usuario: RLS garantiza que solo lea sus propios archivos y trabajos.
-  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, publicKey(), {
     global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
   });
   const { data: userData, error: userError } = await supabase.auth.getUser();
