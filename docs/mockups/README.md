@@ -12,6 +12,7 @@ faltaron o sobraron reps respecto del objetivo.
 | Detalle de rutina | ![](03-rutina-detalle-light.jpg) | ![](03-rutina-detalle-dark.jpg) |
 | Entrenamiento en curso | ![](04-entrenamiento-light.jpg) | ![](04-entrenamiento-dark.jpg) |
 | Entrenamiento con barra (por lado + barra) | ![](09-entrenamiento-barra-light.jpg) | ![](09-entrenamiento-barra-dark.jpg) |
+| Entrenamiento sin peso (abdominales) | ![](10-entrenamiento-abdominales-light.jpg) | ![](10-entrenamiento-abdominales-dark.jpg) |
 | Progreso | ![](05-progreso-light.jpg) | ![](05-progreso-dark.jpg) |
 | Press de banca | ![](06-progreso-press-banca-light.jpg) | ![](06-progreso-press-banca-dark.jpg) |
 | Dominadas (sin peso) | ![](07-progreso-dominadas-light.jpg) | ![](07-progreso-dominadas-dark.jpg) |

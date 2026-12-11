@@ -36,7 +36,6 @@ export default function Workout() {
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [ready, setReady] = useState(false);
   const [gear, setGear] = useState<Record<string, Gear>>({});
-  const [picking, setPicking] = useState<string | null>(null);
 
   // Precarga: sesión abierta (si se retoma) y últimos pesos de cada ejercicio.
   useEffect(() => {
@@ -53,8 +52,8 @@ export default function Workout() {
       const init: Record<string, SetState[]> = {};
       const g: Record<string, Gear> = {};
       for (const be of items) {
-        const eq = equipmentOf(be.exercise);
-        const base = baseOf(be.exercise);
+        const eq = equipmentOf(be.exercise, block.data.kind);
+        const base = baseOf(be.exercise, block.data.kind);
         g[be.exercise_id] = { equipment: eq, base };
         init[be.id] = be.reps.map((target, i) => {
           const saved = current.find((s) => s.block_exercise_id === be.id && s.set_number === i + 1);
@@ -84,8 +83,8 @@ export default function Workout() {
   async function persist(be: BlockExercise, index: number, next: SetState) {
     try {
       const sid = await ensureSession();
-      const { equipment, base } = gear[be.exercise_id] ?? { equipment: equipmentOf(be.exercise), base: baseOf(be.exercise) };
-      const value = parseDecimal(next.kg);
+      const { equipment, base } = gear[be.exercise_id] ?? { equipment: equipmentOf(be.exercise, block.data!.kind), base: baseOf(be.exercise, block.data!.kind) };
+      const value = equipment === 'bodyweight' ? null : parseDecimal(next.kg);
       const perSide = EQUIPMENT[equipment].perSide;
       await upsertSet({
         sessionId: sid, blockExerciseId: be.id, exerciseId: be.exercise_id, setNumber: index + 1,
@@ -175,28 +174,16 @@ export default function Workout() {
 
       {block.data.block_exercises.map((be, i) => {
         const prev = previous[be.exercise_id];
-        const g = gear[be.exercise_id] ?? { equipment: equipmentOf(be.exercise), base: baseOf(be.exercise) };
+        const g = gear[be.exercise_id] ?? { equipment: equipmentOf(be.exercise, block.data!.kind), base: baseOf(be.exercise, block.data!.kind) };
+        const noWeight = g.equipment === 'bodyweight';
         const info = EQUIPMENT[g.equipment];
-        const open = picking === be.id;
         return (
           <ExerciseCard key={be.id} item={be} index={i}
             footer={
               <View style={{ gap: 8 }}>
-                <PressableScale accessibilityRole="button" accessibilityState={{ expanded: open }}
-                  accessibilityLabel={`Tipo de carga: ${info.label}${info.perSide ? `, ${info.baseLabel?.toLowerCase()} ${formatKg(g.base)} kilos` : ''}. Cambiar`}
-                  onPress={() => setPicking(open ? null : be.id)}
-                  style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: open ? colors.ink : colors.bg, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 }}>
-                  <Body size={13} weight="bold" color={open ? colors.bg : colors.ink}>
-                    {g.equipment === 'barbell' ? `Barra de ${formatKg(g.base)} kg`
-                      : g.equipment === 'plate_loaded' && g.base > 0 ? `${info.label} · carro ${formatKg(g.base)} kg` : info.label}
-                  </Body>
-                  <Icon name={open ? 'check' : 'edit'} size={14} color={open ? colors.bg : colors.muted} />
-                </PressableScale>
-                {open ? (
-                  <View style={{ backgroundColor: colors.bg, borderRadius: radius.lg, padding: 14 }}>
-                    <EquipmentPicker equipment={g.equipment} base={g.base} onChange={(eq, base) => changeGear(be, eq, base)} />
-                  </View>
-                ) : null}
+                <View style={{ backgroundColor: colors.bg, borderRadius: radius.lg, padding: 12, gap: 4 }}>
+                  <EquipmentPicker compact equipment={g.equipment} base={g.base} onChange={(eq, base) => changeGear(be, eq, base)} />
+                </View>
                 {prev?.length ? (
                   <Body size={13} color={colors.muted}>
                     Anterior: {prev.map((p) => (info.perSide && p.weight_kg != null
@@ -208,12 +195,12 @@ export default function Workout() {
                   <Label style={{ width: 32, letterSpacing: 0.5, textAlign: 'center' }}>N°</Label>
                   <Label style={{ width: 30, letterSpacing: 0.5, textAlign: 'center' }}>Obj</Label>
                   <Label style={{ flex: info.perSide ? 0.8 : 1 }}>Reps</Label>
-                  <Label style={{ flex: info.perSide ? 1.3 : 1 }}>{info.column}</Label>
+                  {noWeight ? null : <Label style={{ flex: info.perSide ? 1.3 : 1 }}>{info.column}</Label>}
                   <View style={{ width: 44 }} />
                 </Row>
                 {(sets[be.id] ?? []).map((s, idx) => (
                   <SetRow key={idx} n={idx + 1} state={s} target={be.reps[idx] || null}
-                    total={info.perSide ? totalFromSide(parseDecimal(s.kg), g.base) : null}
+                    total={info.perSide ? totalFromSide(parseDecimal(s.kg), g.base) : null} noWeight={noWeight}
                     onReps={(reps) => update(be, idx, { reps })} onKg={(kg) => update(be, idx, { kg })}
                     onCommit={() => s.done && persist(be, idx, s)} onToggle={() => toggleDone(be, idx)} />
                 ))}
@@ -258,8 +245,8 @@ function inputFromLog(log: SetLog, equipment: Equipment, base: number) {
   return sideFromTotal(total, log.base_kg != null ? Number(log.base_kg) : base);
 }
 
-function SetRow({ n, state, target, total, onReps, onKg, onToggle, onCommit }: {
-  n: number; state: SetState; target: number | null; total: number | null; onReps: (v: string) => void; onKg: (v: string) => void; onToggle: () => void; onCommit: () => void;
+function SetRow({ n, state, target, total, noWeight, onReps, onKg, onToggle, onCommit }: {
+  n: number; state: SetState; target: number | null; total: number | null; noWeight: boolean; onReps: (v: string) => void; onKg: (v: string) => void; onToggle: () => void; onCommit: () => void;
 }) {
   const { colors } = useTheme();
   const fg = state.done ? colors.bg : colors.ink;
@@ -283,7 +270,7 @@ function SetRow({ n, state, target, total, onReps, onKg, onToggle, onCommit }: {
           </View>
         ) : null}
       </View>
-      <View style={{ flex: total != null ? 1.3 : 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
+      {noWeight ? null : <View style={{ flex: total != null ? 1.3 : 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
         <TextInput value={state.kg} onChangeText={onKg} onEndEditing={onCommit} keyboardType="decimal-pad"
           accessibilityLabel={total != null ? `Kilos por lado serie ${n}, total ${formatKg(total)}` : `Kilos serie ${n}`}
           style={[input, total != null && { paddingRight: 58 }]} placeholderTextColor={colors.muted} placeholder="—" />
@@ -293,7 +280,7 @@ function SetRow({ n, state, target, total, onReps, onKg, onToggle, onCommit }: {
             <Body size={13} weight="bold" color={state.done ? colors.bg : colors.muted} style={{ lineHeight: 15 }}>{formatKg(total)}</Body>
           </View>
         ) : null}
-      </View>
+      </View>}
       <PressableScale accessibilityRole="checkbox" accessibilityState={{ checked: state.done }} accessibilityLabel={`Serie ${n} hecha`} onPress={onToggle}
         style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: state.done ? colors.accent : colors.block }}>
         <Icon name="check" color={state.done ? colors.onAccent : colors.muted} strokeWidth={2.5} />
