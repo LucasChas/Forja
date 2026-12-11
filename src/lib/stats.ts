@@ -8,12 +8,14 @@ export type LogRow = {
   reps: number | null;
   weight_kg: number | null;
   target_reps: number | null;
+  side_kg?: number | null;
+  base_kg?: number | null;
   created_at: string;
 };
 
 export type SessionRow = { id: string; started_at: string; finished_at: string | null; block_id: string | null };
 
-export type SetDetail = { n: number; kg: number | null; reps: number | null; target: number | null };
+export type SetDetail = { n: number; kg: number | null; reps: number | null; target: number | null; side: number | null; base: number | null };
 
 export type ExerciseSession = {
   sessionId: string;
@@ -70,7 +72,10 @@ export function summarize(logs: LogRow[], sessions: Map<string, SessionRow>): Ex
       sessionId,
       date,
       durationMin: s?.finished_at ? Math.round((Date.parse(s.finished_at) - Date.parse(s.started_at)) / 60000) : null,
-      sets: rows.map((r) => ({ n: r.set_number, kg: r.weight_kg == null ? null : Number(r.weight_kg), reps: r.reps, target: r.target_reps })),
+      sets: rows.map((r) => ({
+        n: r.set_number, kg: r.weight_kg == null ? null : Number(r.weight_kg), reps: r.reps, target: r.target_reps,
+        side: r.side_kg == null ? null : Number(r.side_kg), base: r.base_kg == null ? null : Number(r.base_kg),
+      })),
       maxKg: Math.max(0, ...kgs),
       e1rm: Math.max(0, ...rows.map((r) => e1rm(Number(r.weight_kg ?? 0), r.reps))),
       volume: rows.reduce((acc, r) => acc + Number(r.weight_kg ?? 0) * (r.reps ?? 0), 0),

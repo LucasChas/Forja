@@ -6,10 +6,11 @@ import { exerciseProgress } from '@/lib/api';
 import {
   METRIC_LABEL, formatDelta, formatMetric, metricsFor, records, repsDiff, type ExerciseSession, type Metric,
 } from '@/lib/stats';
-import { formatDuration, formatSet, shortDate } from '@/lib/text';
+import { formatDuration, formatKg, formatSet, shortDate } from '@/lib/text';
 import { Body, Card, Display, ErrorBox, IconButton, Label, Loading, PillTabs, Row, Screen } from '@/components/ui';
 import { ProgressChart } from '@/components/ProgressChart';
 import { DiffPill } from '@/components/DiffPill';
+import { equipmentOf } from '@/lib/equipment';
 import { useTheme } from '@/providers/ThemeProvider';
 import { radius, space } from '@/lib/theme';
 
@@ -83,7 +84,8 @@ export default function ExerciseProgress() {
           <View style={{ gap: space.sm }}>
             <Label style={{ paddingHorizontal: 4 }}>Historial</Label>
             {[...sessions].reverse().map((s) => (
-              <SessionCard key={s.sessionId} s={s} record={recordDates.has(s.date)} bodyweight={bodyweight} />
+              <SessionCard key={s.sessionId} s={s} record={recordDates.has(s.date)} bodyweight={bodyweight}
+                baseWord={equipmentOf(exercise) === 'plate_loaded' ? 'carro' : 'barra'} />
             ))}
           </View>
         </>
@@ -126,7 +128,7 @@ function RepsVsTarget({ session }: { session: ExerciseSession }) {
   );
 }
 
-function SessionCard({ s, record, bodyweight }: { s: ExerciseSession; record: boolean; bodyweight: boolean }) {
+function SessionCard({ s, record, bodyweight, baseWord }: { s: ExerciseSession; record: boolean; bodyweight: boolean; baseWord: string }) {
   const { colors } = useTheme();
   const duration = formatDuration(s.durationMin);
   const diff = s.targetReps != null ? s.totalReps - s.targetReps : null;
@@ -150,7 +152,12 @@ function SessionCard({ s, record, bodyweight }: { s: ExerciseSession; record: bo
           return (
             <Row key={x.n} style={{ gap: 10 }}>
               <Body size={13} weight="bold" color={colors.muted} style={{ width: 24 }}>S{x.n}</Body>
-              <Body weight="semibold" style={{ flex: 1 }}>{formatSet(x.kg, x.reps)}</Body>
+              <View style={{ flex: 1 }}>
+                <Body weight="semibold">{formatSet(x.kg, x.reps)}</Body>
+                {x.side != null ? (
+                  <Body size={12} color={colors.muted}>{formatKg(x.side)} por lado{x.base ? ` + ${formatKg(x.base)} de ${baseWord}` : ''}</Body>
+                ) : null}
+              </View>
               {x.target != null ? <Body size={13} color={colors.muted}>obj. {x.target}</Body> : null}
               <DiffPill d={d} />
             </Row>

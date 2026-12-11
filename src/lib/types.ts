@@ -24,6 +24,10 @@ export type Exercise = {
   youtube_video_id: string | null;
   youtube_title: string | null;
   video_locked: boolean;
+  /** Tipo de carga elegido (si falta, se deduce del nombre). */
+  equipment?: import('./equipment').Equipment | null;
+  /** Peso de la barra o del carro, para barra y máquina con discos. */
+  bar_weight_kg?: number | null;
 };
 
 export type BlockExercise = {
@@ -58,6 +62,9 @@ export type SetLog = {
   weight_kg: number | null;
   /** Reps que pedía la rutina para esa serie (puede faltar en series viejas). */
   target_reps?: number | null;
+  /** Discos de un lado y peso base, en las series con barra o máquina con discos. weight_kg es el total. */
+  side_kg?: number | null;
+  base_kg?: number | null;
   done: boolean;
   created_at: string;
 };

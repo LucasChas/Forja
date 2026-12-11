@@ -215,21 +215,31 @@ export async function finishSession(id: string) {
 export async function upsertSet(input: {
   sessionId: string; blockExerciseId: string; exerciseId: string; setNumber: number;
   reps: number | null; targetReps: number | null; weightKg: number | null; done: boolean;
+  sideKg?: number | null; baseKg?: number | null;
 }) {
-  const row = {
+  const row: Record<string, unknown> = {
     session_id: input.sessionId, block_exercise_id: input.blockExerciseId, exercise_id: input.exerciseId,
     set_number: input.setNumber, reps: input.reps, weight_kg: input.weightKg, done: input.done,
-    target_reps: input.targetReps,
+    target_reps: input.targetReps, side_kg: input.sideKg ?? null, base_kg: input.baseKg ?? null,
   };
   const opts = { onConflict: 'session_id,block_exercise_id,set_number' };
-  const res = await supabase.from('set_logs').upsert(row, opts);
-  // Si todavía no se aplicó la migración de target_reps, se guarda igual sin esa columna.
-  if (res.error && /target_reps/.test(res.error.message)) {
-    const { target_reps: _omit, ...legacy } = row;
-    unwrap(await supabase.from('set_logs').upsert(legacy, opts));
-    return;
+  // Si todavía no se aplicaron las migraciones nuevas, se guarda igual sin esas columnas.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await supabase.from('set_logs').upsert(row, opts);
+    const missing = res.error ? OPTIONAL_SET_COLUMNS.find((c) => c in row && res.error!.message.includes(c)) : undefined;
+    if (!missing) return unwrap(res);
+    delete row[missing];
   }
-  unwrap(res);
+}
+const OPTIONAL_SET_COLUMNS = ['target_reps', 'side_kg', 'base_kg'];
+
+/** Guarda cómo se carga el ejercicio (barra, mancuernas…) y el peso de la barra o del carro. */
+export async function setExerciseEquipment(exerciseId: string, equipment: import('./equipment').Equipment, barWeightKg: number | null) {
+  const { error } = await supabase.from('exercises').update({ equipment, bar_weight_kg: barWeightKg }).eq('id', exerciseId);
+  if (error && /equipment|bar_weight_kg/.test(error.message)) {
+    throw new Error('Falta aplicar la migración de tipos de carga en Supabase (supabase/migrations/20261211010000_equipment.sql).');
+  }
+  if (error) throw new Error(error.message);
 }
 
 /** Últimas series registradas de cada ejercicio (de cualquier sesión anterior), para precargar pesos. */

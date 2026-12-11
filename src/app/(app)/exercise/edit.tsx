@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Image, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { autoAssignVideo, getBlockExercise, saveBlockExercise } from '@/lib/api';
+import { autoAssignVideo, getBlockExercise, saveBlockExercise, setExerciseEquipment } from '@/lib/api';
+import { EQUIPMENT, baseOf, equipmentOf, inferEquipment, type Equipment } from '@/lib/equipment';
+import { EquipmentPicker } from '@/components/EquipmentPicker';
 import { parseScheme, formatReps } from '@/lib/reps';
 import { Body, Button, Card, Display, Field, IconButton, Label, Loading, Row, Screen } from '@/components/ui';
 import { openVideo } from '@/components/ExerciseCard';
@@ -25,6 +27,12 @@ function ExerciseForm({ id, blockId, position, existing }: {
   const [scheme, setScheme] = useState(existing?.scheme ?? '');
   const [sets, setSets] = useState(existing ? String(existing.reps.length) : '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
+  // null = todavía no se eligió: se deduce del nombre mientras se escribe.
+  const [gear, setGear] = useState<{ equipment: Equipment; base: number } | null>(
+    existing?.exercise.equipment ? { equipment: equipmentOf(existing.exercise), base: baseOf(existing.exercise) } : null,
+  );
+  const shownEquipment = gear?.equipment ?? inferEquipment(name);
+  const shownBase = gear?.base ?? EQUIPMENT[shownEquipment].defaultBase ?? 0;
   const [saving, setSaving] = useState<null | 'saving' | 'video'>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,6 +48,9 @@ function ExerciseForm({ id, blockId, position, existing }: {
         id, blockId, name, scheme, sets: Number(sets) || undefined, notes,
         position: existing?.position ?? Number(position ?? 0),
       });
+      if (gear) {
+        await setExerciseEquipment(exercise.id, gear.equipment, EQUIPMENT[gear.equipment].perSide ? gear.base : null);
+      }
       setSaving('video');
       // Busca el video de técnica si este ejercicio todavía no tiene uno.
       await autoAssignVideo(exercise).catch(() => {});
@@ -73,6 +84,11 @@ function ExerciseForm({ id, blockId, position, existing }: {
             ? `${parsed.reps.length} series: ${formatReps(parsed.reps)}${parsed.reps.includes(0) ? ' (L = libre)' : ''}`
             : 'Escribí un esquema, por ejemplo 12-10-8-8, 4x10 o 4x12-10.'}
         </Body>
+      </Card>
+      <Card>
+        <EquipmentPicker equipment={shownEquipment} base={shownBase}
+          onChange={(equipment, base) => setGear({ equipment, base: base ?? 0 })} />
+        {!gear ? <Body size={12} color={colors.muted}>Elegido según el nombre. Tocá otro tipo si no corresponde.</Body> : null}
       </Card>
       <Field label="Notas del entrenador" value={notes} onChangeText={setNotes} multiline numberOfLines={3} style={{ minHeight: 96 }} placeholder="Tempo, descanso, técnica…" error={error} />
 
