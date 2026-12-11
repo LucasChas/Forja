@@ -80,6 +80,8 @@ export type DraftExercise = {
   sets: number;
   notes: string;
   confidence?: number;
+  /** Tipo de carga que sugirió la IA. */
+  equipment?: import('./equipment').Equipment;
 };
 export type DraftBlock = { key: string; kind: BlockKind; name: string; exercises: DraftExercise[] };
 export type DraftRoutine = { name: string; blocks: DraftBlock[] };

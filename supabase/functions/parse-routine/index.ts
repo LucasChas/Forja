@@ -29,21 +29,33 @@ function secretKey(): string {
   return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 }
 
-const MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash';
+// Google retira modelos cada tanto: si uno responde 404 se prueba el siguiente.
+// GEMINI_MODEL (secreto opcional) va primero.
+const MODELS = [Deno.env.get('GEMINI_MODEL'), 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest']
+  .filter((m, i, a): m is string => !!m && a.indexOf(m) === i);
 
-const PROMPT = `Sos un asistente que digitaliza planes de gimnasio escritos por un entrenador.
-Leé el documento y devolvé SOLO JSON con esta forma:
-- "name": nombre del mes o mesociclo (ej. "Diciembre" o "Mesociclo 3"). Si no figura, "Rutina importada".
-- "blocks": lista de bloques en el orden del documento. Normalmente hay un bloque de calentamiento/abdominales/core y 3 días, pero respetá lo que diga el documento.
-  - "kind": "warmup" para calentamiento, abdominales o core; "day" para días de entrenamiento.
-  - "name": nombre del bloque (ej. "Core", "Día 1", "Día 2 · Piernas").
-  - "exercises": lista de ejercicios con:
-    - "name": nombre del ejercicio normalizado en español, claro y buscable (ej. "Press de banca plano con barra"), corrigiendo abreviaturas obvias.
+const PROMPT = `Sos un asistente que digitaliza planes de gimnasio escritos por un entrenador (planillas impresas, fotos, PDF o texto a mano).
+Leé TODO el documento, incluidas las anotaciones a mano, y devolvé SOLO JSON con esta forma:
+- "name": nombre del mes o mesociclo. Si no figura pero hay fecha (ej. "10/12"), usá el mes en español ("Diciembre"). Si no hay nada, "Rutina importada".
+- "blocks": bloques en el orden del documento.
+  - "kind": "day" para cada día de entrenamiento (Día 1, Día 2...); "warmup" para calentamiento, abdominales o core.
+  - "name": nombre del bloque ("Día 1", "Día 2", "Abdominales"...).
+  - "exercises": ejercicios del bloque, con:
+    - "name": nombre normalizado en español, claro y buscable en YouTube, en formato oración (no todo en mayúsculas). Expandí abreviaturas: "MANC" → "mancuernas", "PRESS BANCA" → "Press de banca plano con barra", "CAMILLA FRONTAL" → "Camilla de cuádriceps (extensión de piernas)", "PENDULAR" → "Sentadilla pendular", "DESPLANTE" → "Desplantes (estocadas)", "RUSOS" → "Giros rusos". No inventes un ejercicio distinto del escrito.
     - "original": el texto tal como aparece.
-    - "sets": cantidad de series (entero).
-    - "scheme": esquema de repeticiones tal cual: "12-10-8-8", "4x10", "3x30s", "AMRAP"...
-    - "notes": indicaciones del entrenador (tempo, descanso, peso, técnica) o "".
+    - "sets": cantidad de series. Si hay una columna "Series", usá ese número.
+    - "scheme": repeticiones por serie separadas con guiones, una por serie:
+        · "12 9 6 4" (separadas por espacios) → "12-9-6-4".
+        · Un solo número con 4 series ("12") → "4x12".
+        · Drop set o rest-pause dentro de una serie: mantené el "+" ("6+15"); "(6+15)X2" significa dos series así: "10 8 (6+15)X2" → "10-8-6+15-6+15".
+        · "10+10+10" en todas las series → "3x10+10+10".
+        · "4x40 total" → "4x40" y aclarar en notes.
+        · Ejercicios por tiempo: "3x30s".
+    - "notes": todo lo demás que indique el entrenador para ese ejercicio: columnas de observación o cadencia, ángulos ("30°"), "horizontal", "últimas 2 drop set", "última rest pause", descansos, "total", etc. Explicá brevemente los drop sets o rest-pause. "" si no hay nada.
+    - "equipment": cómo se carga: "barbell" (barra libre o Smith), "dumbbell" (mancuernas o kettlebell), "machine" (polea, cable o máquina de placas), "plate_loaded" (máquina con discos: prensa, hack, pendular, remo hammer), "bodyweight" (peso corporal, TRX, abdominales). Si el nombre no lo dice, elegí el más habitual.
     - "confidence": 0 a 1, qué tan seguro estás de esta lectura.
+- Las anotaciones a mano fuera de las tablas (ej. "Rusos 3x12", "Oblicuos 4x40 total", "Cortos 6x20") suelen ser abdominales o core: ponelas en un bloque "warmup" llamado "Abdominales" al final, salvo que el documento diga otra cosa.
+- Ignorá filas vacías, encabezados de columnas, el nombre del alumno y códigos sueltos (ej. "P15").
 No inventes ejercicios. Si algo es ilegible, poné tu mejor lectura con confidence baja.`;
 
 const SCHEMA = {
@@ -67,6 +79,7 @@ const SCHEMA = {
                 sets: { type: 'INTEGER' },
                 scheme: { type: 'STRING' },
                 notes: { type: 'STRING' },
+                equipment: { type: 'STRING', enum: ['barbell', 'dumbbell', 'machine', 'plate_loaded', 'bodyweight'] },
                 confidence: { type: 'NUMBER' },
               },
               required: ['name', 'sets', 'scheme'],
@@ -113,18 +126,30 @@ Deno.serve(async (req) => {
     if (dlError || !file) throw new Error('No se pudo leer el archivo subido');
     const data = toBase64(new Uint8Array(await file.arrayBuffer()));
 
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ inline_data: { mime_type: job.mime_type, data } }, { text: PROMPT }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.1 },
-      }),
-    });
-    if (!res.ok) throw new Error(`Gemini respondió ${res.status}: ${(await res.text()).slice(0, 300)}`);
-    const body = await res.json();
-    const text: string | undefined = body?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw new Error('La IA no devolvió contenido');
+    let text: string | undefined;
+    let lastError = '';
+    for (const model of MODELS) {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ inline_data: { mime_type: job.mime_type, data } }, { text: PROMPT }] }],
+          generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.1 },
+        }),
+      });
+      if (res.status === 404) { lastError = `${model} no está disponible`; continue; }
+      if (!res.ok) {
+        const detail = (await res.text()).slice(0, 300);
+        if (res.status === 429) throw new Error('Se alcanzó el límite de uso de la IA por ahora. Probá de nuevo en unos minutos.');
+        if (res.status === 400 && /API key/i.test(detail)) throw new Error('La clave de Gemini (GEMINI_API_KEY) no es válida.');
+        throw new Error(`La IA respondió ${res.status}: ${detail}`);
+      }
+      const body = await res.json();
+      text = body?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) break;
+      lastError = 'La IA no devolvió contenido';
+    }
+    if (!text) throw new Error(`No se pudo leer la rutina con la IA (${lastError}). Si persiste, configurá el secreto GEMINI_MODEL con un modelo vigente.`);
     const result = JSON.parse(text);
 
     await supabase.from('import_jobs').update({ status: 'done', result }).eq('id', job_id);

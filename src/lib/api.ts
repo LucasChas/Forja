@@ -182,7 +182,7 @@ export async function uploadAndParse(file: { uri: string; name: string; mimeType
 
 export type AiRoutine = {
   name: string;
-  blocks: { kind: BlockKind; name: string; exercises: { name: string; original?: string; sets: number; scheme: string; notes?: string; confidence?: number }[] }[];
+  blocks: { kind: BlockKind; name: string; exercises: { name: string; original?: string; sets: number; scheme: string; notes?: string; confidence?: number; equipment?: import('./equipment').Equipment }[] }[];
 };
 
 /** Guarda la rutina revisada y busca videos en segundo plano. */
@@ -195,6 +195,10 @@ export async function saveDraftRoutine(draft: DraftRoutine, opts: { jobId?: stri
       if (!e.name.trim()) continue;
       const ex = await saveBlockExercise({ blockId: block.id, name: e.name, scheme: e.scheme, sets: e.sets, notes: e.notes, position: ei });
       newExercises.push(ex);
+      // Tipo de carga sugerido por la IA, solo si el ejercicio todavía no tiene uno (si falta la migración, se deduce del nombre).
+      if (e.equipment && !ex.equipment) {
+        await setExerciseEquipment(ex.id, e.equipment, e.equipment === 'barbell' ? 20 : null).catch(() => {});
+      }
     }
   }
   if (opts.jobId) await supabase.from('import_jobs').update({ status: 'saved' }).eq('id', opts.jobId);
