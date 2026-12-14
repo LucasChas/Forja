@@ -19,13 +19,14 @@ Desde `main` salen los builds. El orden es una propuesta: se puede reordenar seg
 - ✅ Series compuestas (drop set / rest-pause) y confirmación de la IA al importar.
 - ⏳ Reporte de errores (Sentry): necesita crear una cuenta y un DSN.
 
-## v1.2 — Entrenamiento inteligente
-- **Sugerencia de progresión**: si cumpliste todas las reps, propone subir 2,5 kg la próxima vez.
-- **RIR / RPE** opcional por serie (qué tan cerca del fallo quedaste).
-- **Superseries y circuitos**: dos ejercicios alternados con un solo descanso.
-- **Reemplazar ejercicio** en el momento (máquina ocupada) sin perder el historial.
-- Series de aproximación automáticas para los básicos.
-- Entrenar sin conexión: se guarda en el teléfono y se sincroniza al volver la señal.
+## v1.2 — Entrenamiento inteligente ✅ (en Develop)
+- ✅ **Sugerencia de progresión**: si cumpliste todas las reps, propone subir (2,5 kg barra, 2 kg mancuerna, 5 kg máquina con discos) y se aplica con un toque.
+- ✅ **RIR** opcional por serie (interruptor "Anotar RIR"); afina la sugerencia.
+- ✅ **Superseries y circuitos**: se unen en el editor de rutina o los detecta la IA; etiqueta A1/A2 y un solo descanso al cerrar la vuelta.
+- ✅ **Cambiar ejercicio** en el momento (máquina ocupada): solo hoy o también en la rutina; el historial queda con el ejercicio que hiciste.
+- ✅ Series de aproximación automáticas para barra y máquina con discos.
+- ✅ **Entrenar sin conexión**: lo anotado se guarda en el teléfono y se sube solo al volver la señal; la app abre con lo último que viste.
+- Requiere: migración `20261215000000_v12.sql`, redeploy de `parse-routine` y **APK nuevo** (suma `expo-crypto`; versión 1.2.0).
 
 ## v1.3 — Progreso y cuerpo
 - **Peso corporal y medidas** (cintura, brazo, pecho) con gráfico.

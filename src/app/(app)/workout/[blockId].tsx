@@ -4,10 +4,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import {
-  finishSession, getBlock, setSessionNotes, lastSetsByExercise, listExercises, openSessionForBlock, replaceBlockExercise, sessionSets, setExerciseEquipment, startSession, upsertSet,
+  getBlock, lastSetsByExercise, listExercises, openSessionForBlock, replaceBlockExercise, sessionSets, setExerciseEquipment, type UpsertSetInput,
 } from '@/lib/api';
 import { endsRound, supersetLabels } from '@/lib/superset';
 import { SwapExercise } from '@/components/SwapExercise';
+import { OfflineBadge } from '@/components/OfflineBadge';
+import { cached, enqueue, flush, getLocalOpen, newId, pendingCount, pendingNotes, pendingSets, setLocalOpen, withTimeout } from '@/lib/outbox';
 import { EQUIPMENT, baseOf, equipmentOf, sideFromTotal, totalFromSide, type Equipment } from '@/lib/equipment';
 import { EquipmentPicker } from '@/components/EquipmentPicker';
 import { PlateCalculator } from '@/components/PlateCalculator';
@@ -107,10 +109,20 @@ export default function Workout() {
   useEffect(() => {
     if (!block.data) return;
     (async () => {
-      const open = await openSessionForBlock(blockId).catch(() => null);
+      // Sesión abierta: la del servidor o, sin conexión, la que se empezó en este teléfono.
+      const local = getLocalOpen(blockId);
+      const remote = await withTimeout(openSessionForBlock(blockId)).catch(() => undefined);
+      const open = remote ?? (local ? { id: local.id, notes: null } : null);
       sessionId.current = open?.id ?? null;
-      if (open?.notes) setNotes(open.notes);
-      const current = open ? await sessionSets(open.id).catch(() => [] as SetLog[]) : [];
+      const savedNotes = open ? pendingNotes(open.id) ?? open.notes : null;
+      if (savedNotes) setNotes(savedNotes);
+      const server = open && remote ? await withTimeout(sessionSets(open.id)).catch(() => [] as SetLog[]) : [];
+      // Lo pendiente de subir pisa a lo del servidor (es más nuevo).
+      const pending = open ? pendingSets(open.id) : [];
+      const current = [
+        ...server.filter((r) => !pending.some((p) => p.block_exercise_id === r.block_exercise_id && p.set_number === r.set_number)),
+        ...pending,
+      ];
       // Si se retoma una sesión donde se cambió un ejercicio, se recupera el cambio.
       const swapped: Record<string, string> = {};
       for (const row of current) {
@@ -119,7 +131,7 @@ export default function Workout() {
       }
       const resumed: Record<string, Exercise> = {};
       if (Object.keys(swapped).length) {
-        const all = await listExercises().catch(() => [] as Exercise[]);
+        const all = await withTimeout(listExercises()).catch(() => [] as Exercise[]);
         for (const [beId, exId] of Object.entries(swapped)) {
           const ex = all.find((e) => e.id === exId);
           if (ex) resumed[beId] = ex;
@@ -127,7 +139,8 @@ export default function Workout() {
       }
       const items = block.data.block_exercises.map((be) =>
         resumed[be.id] ? { ...be, exercise: resumed[be.id], exercise_id: resumed[be.id].id } : be);
-      const prev = await lastSetsByExercise(items.map((i) => i.exercise_id), open?.id).catch(() => ({} as Record<string, SetLog[]>));
+      const prev = await cached(`prev.${blockId}`, () => withTimeout(lastSetsByExercise(items.map((i) => i.exercise_id), open?.id)))
+        .catch(() => ({} as Record<string, SetLog[]>));
       setPrevious(prev);
       setSwaps(resumed);
       const init: Record<string, SetState[]> = {};
@@ -144,15 +157,21 @@ export default function Workout() {
     })();
   }, [block.data, blockId]);
 
+  // La sesión se crea con un id generado en el teléfono: se puede entrenar sin conexión y se sube después.
   const ensureSession = useCallback(async () => {
     if (!sessionId.current) {
-      const s = await startSession(block.data!.routine_id, blockId);
-      sessionId.current = s.id;
+      const id = newId();
+      const startedAt = new Date().toISOString();
+      await enqueue({ kind: 'session', id, routineId: block.data!.routine_id, blockId, startedAt });
+      setLocalOpen(blockId, { id, startedAt });
+      sessionId.current = id;
     }
     return sessionId.current;
   }, [block.data, blockId]);
 
   async function persist(be: BlockExercise, index: number, next: SetState) {
+    // Se guarda en el teléfono y se sube en cuanto haya conexión.
+    const save = (input: UpsertSetInput) => enqueue({ kind: 'set', input });
     try {
       const sid = await ensureSession();
       const { equipment, base } = gear[be.exercise_id] ?? { equipment: equipmentOf(be.exercise, block.data!.kind), base: baseOf(be.exercise, block.data!.kind) };
@@ -169,7 +188,7 @@ export default function Workout() {
         });
         // La fila guarda el total de reps y el tramo más pesado: el progreso y los récords siguen funcionando.
         const heaviest = parts.reduce((a, p) => ((p.kg ?? -1) > (a.kg ?? -1) ? p : a), parts[0]);
-        await upsertSet({
+        await save({
           sessionId: sid, blockExerciseId: be.id, exerciseId: be.exercise_id, setNumber: index + 1,
           reps: repsOf(next) || null, targetReps: be.reps[index] || null,
           weightKg: heaviest?.kg ?? null, sideKg: heaviest?.side ?? null, baseKg: perSide ? base : null,
@@ -178,7 +197,7 @@ export default function Workout() {
         return;
       }
       const w = read(next.kg);
-      await upsertSet({
+      await save({
         sessionId: sid, blockExerciseId: be.id, exerciseId: be.exercise_id, setNumber: index + 1,
         reps: Number(next.reps) || null, targetReps: be.reps[index] || null,
         weightKg: w.total, sideKg: w.side, baseKg: perSide ? base : null,
@@ -248,7 +267,7 @@ export default function Workout() {
     const kind = block.data!.kind;
     const eq = equipmentOf(exercise, kind);
     const base = baseOf(exercise, kind);
-    const prev = await lastSetsByExercise([exercise.id], sessionId.current ?? undefined).catch(() => ({} as Record<string, SetLog[]>));
+    const prev = await withTimeout(lastSetsByExercise([exercise.id], sessionId.current ?? undefined)).catch(() => ({} as Record<string, SetLog[]>));
     if (alsoRoutine) {
       try {
         await replaceBlockExercise(be.id, exercise.id);
@@ -270,16 +289,22 @@ export default function Workout() {
   async function finish() {
     const doneCount = Object.values(sets).flat().filter((s) => s.done).length;
     if (doneCount === 0) return router.back();
-    if (sessionId.current) await finishSession(sessionId.current, notes).catch(() => {});
+    if (sessionId.current) {
+      await enqueue({ kind: 'finish', sessionId: sessionId.current, notes, finishedAt: new Date().toISOString() }).catch(() => {});
+      setLocalOpen(blockId, null);
+      await flush();
+    }
     await qc.invalidateQueries();
-    Alert.alert('¡Entrenamiento guardado!', `Registraste ${doneCount} series.`);
+    Alert.alert('¡Entrenamiento guardado!', pendingCount()
+      ? `Registraste ${doneCount} series. Se guardaron en el teléfono y se suben solas cuando vuelva la conexión.`
+      : `Registraste ${doneCount} series.`);
     router.back();
   }
 
   async function saveNotes(text = notes) {
     if (!sessionId.current && !text.trim()) return;
     try {
-      await setSessionNotes(await ensureSession(), text);
+      await enqueue({ kind: 'notes', sessionId: await ensureSession(), notes: text });
     } catch (e) {
       Alert.alert('No se guardaron las notas', e instanceof Error ? e.message : String(e));
     }
@@ -320,7 +345,7 @@ export default function Workout() {
   };
 
   if (block.isLoading || (block.data && !ready)) return <Loading />;
-  if (block.error || !block.data) return <Screen><ErrorBox error={block.error ?? 'Bloque no encontrado'} onRetry={block.refetch} /></Screen>;
+  if (!block.data) return <Screen><ErrorBox error={block.error ?? 'Bloque no encontrado'} onRetry={block.refetch} /></Screen>;
 
   const all = Object.values(sets).flat();
   const progress = all.length ? all.filter((s) => s.done).length / all.length : 0;
@@ -333,6 +358,7 @@ export default function Workout() {
         <Label>{Math.round(progress * 100)}% completado</Label>
       </Row>
       <Display size={40}>{block.data.name}</Display>
+      <OfflineBadge />
       <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.block, overflow: 'hidden' }}>
         <View style={{ width: `${progress * 100}%`, height: '100%', backgroundColor: colors.data }} />
       </View>

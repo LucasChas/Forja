@@ -237,12 +237,16 @@ export async function saveDraftRoutine(draft: DraftRoutine, opts: { jobId?: stri
 }
 
 // Entrenamientos --------------------------------------------------------------------
-export async function startSession(routineId: string, blockId: string): Promise<{ id: string }> {
-  return unwrap(await supabase.from('workout_sessions').insert({ routine_id: routineId, block_id: blockId }).select('id').single());
+/** Crea la sesión. Con id (generado en el teléfono) es idempotente: reintentarla sin conexión no la duplica. */
+export async function startSession(routineId: string, blockId: string, id?: string, startedAt?: string): Promise<{ id: string }> {
+  if (!id) return unwrap(await supabase.from('workout_sessions').insert({ routine_id: routineId, block_id: blockId }).select('id').single());
+  const row = { id, routine_id: routineId, block_id: blockId, started_at: startedAt ?? new Date().toISOString() };
+  unwrap(await supabase.from('workout_sessions').upsert(row, { onConflict: 'id', ignoreDuplicates: true }));
+  return { id };
 }
 
-export async function finishSession(id: string, notes?: string) {
-  const patch: Record<string, unknown> = { finished_at: new Date().toISOString() };
+export async function finishSession(id: string, notes?: string, finishedAt?: string) {
+  const patch: Record<string, unknown> = { finished_at: finishedAt ?? new Date().toISOString() };
   if (notes !== undefined) patch.notes = notes.trim() || null;
   unwrap(await supabase.from('workout_sessions').update(patch).eq('id', id));
 }
@@ -252,11 +256,13 @@ export async function setSessionNotes(id: string, notes: string) {
   unwrap(await supabase.from('workout_sessions').update({ notes: notes.trim() || null }).eq('id', id));
 }
 
-export async function upsertSet(input: {
+export type UpsertSetInput = {
   sessionId: string; blockExerciseId: string; exerciseId: string; setNumber: number;
   reps: number | null; targetReps: number | null; weightKg: number | null; done: boolean;
   sideKg?: number | null; baseKg?: number | null; parts?: SetPart[] | null; rir?: number | null;
-}) {
+};
+
+export async function upsertSet(input: UpsertSetInput) {
   const row: Record<string, unknown> = {
     session_id: input.sessionId, block_exercise_id: input.blockExerciseId, exercise_id: input.exerciseId,
     set_number: input.setNumber, reps: input.reps, weight_kg: input.weightKg, done: input.done,

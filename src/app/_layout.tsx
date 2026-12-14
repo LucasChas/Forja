@@ -1,6 +1,9 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, Anton_400Regular } from '@expo-google-fonts/anton';
 import {
@@ -13,13 +16,32 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { Loading } from '@/components/ui';
 import SetupNeeded from '@/components/SetupNeeded';
 
+const WEEK = 7 * 24 * 3600_000;
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
+  // offlineFirst: sin señal se muestra lo último que se vio (rutinas, bloques, progreso) en vez de una pantalla de error.
+  defaultOptions: { queries: { staleTime: 30_000, retry: 1, gcTime: WEEK, networkMode: 'offlineFirst' } },
 });
+
+// Copia de las consultas en el teléfono, para abrir la app y entrenar sin conexión.
+const persister = globalThis.localStorage
+  ? createSyncStoragePersister({ storage: globalThis.localStorage, key: 'forja.query-cache', throttleTime: 2000 })
+  : undefined;
+
+const noopPersister = { persistClient: () => {}, restoreClient: () => undefined, removeClient: () => {} };
 
 function RootNavigator() {
   const { session, loading } = useAuth();
   const { colors, name } = useTheme();
+
+  // Al cerrar sesión o cambiar de cuenta se borra la copia local de las consultas.
+  const qc = useQueryClient();
+  const uid = loading ? undefined : session?.user.id ?? null;
+  const lastUid = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (uid === undefined) return;
+    if (lastUid.current !== undefined && lastUid.current !== uid) qc.clear();
+    lastUid.current = uid;
+  }, [uid, qc]);
 
   if (!isSupabaseConfigured) return <SetupNeeded />;
   if (loading) return <View style={{ flex: 1, backgroundColor: colors.bg }}><Loading /></View>;
@@ -47,13 +69,14 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
+      <PersistQueryClientProvider client={queryClient}
+        persistOptions={persister ? { persister, maxAge: WEEK, buster: 'v1.2' } : { persister: noopPersister, maxAge: 0 }}>
         <ThemeProvider>
           <AuthProvider>
             <RootNavigator />
           </AuthProvider>
         </ThemeProvider>
-      </QueryClientProvider>
+      </PersistQueryClientProvider>
     </SafeAreaProvider>
   );
 }
