@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { parseJob, saveDraftRoutine } from '@/lib/api';
+import { rereadSource, saveDraftRoutine } from '@/lib/api';
 import { clearDraft, getDraft, newKey, setDraftFromAi } from '@/lib/draftStore';
 import { parseScheme, formatParts, hasCompound } from '@/lib/reps';
 import { Body, Button, Card, Display, Empty, Field, IconButton, Label, PillTabs, Row, Screen } from '@/components/ui';
@@ -23,6 +23,7 @@ export default function Review() {
   const [newInstruction, setNewInstruction] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [rereading, setRereading] = useState(false);
+  const generated = initial?.source?.kind === 'generate';
 
   if (!draft) {
     return (
@@ -47,8 +48,8 @@ export default function Review() {
 
   /** Vuelve a leer el archivo con las indicaciones del usuario y reemplaza el borrador. */
   function reread(text: string) {
-    const jobId = initial?.jobId;
-    if (!jobId || !text.trim()) return;
+    const source = initial?.source;
+    if (!source || !text.trim()) return;
     const all = [instructions.trim(), text.trim()].filter(Boolean).join('\n');
     Alert.alert('Volver a leer el plan', 'La IA lee todo el plan de nuevo con tus indicaciones. Se pierden los cambios que hiciste en esta pantalla.', [
       { text: 'Cancelar', style: 'cancel' },
@@ -56,8 +57,8 @@ export default function Review() {
         text: 'Volver a leer', onPress: async () => {
           setRereading(true);
           try {
-            const ai = await parseJob(jobId, all);
-            setDraftFromAi(jobId, ai, all);
+            const ai = await rereadSource(source, all);
+            setDraftFromAi(source, ai, all);
             setDraft(getDraft()?.draft ?? null);
             setInstructions(all);
             setNewInstruction('');
@@ -158,7 +159,7 @@ export default function Review() {
                     ) : (
                       <Button title="Está bien así" size="md" variant="soft" onPress={() => setExercise(b.key, e.key, { question: undefined })} />
                     )}
-                    {initial?.jobId ? (
+                    {initial?.source ? (
                       <>
                         <Field label="O explicale a la IA cómo es" value={answers[e.key] ?? ''} multiline style={{ minHeight: 64, backgroundColor: colors.block }}
                           onChangeText={(t) => setAnswers((a) => ({ ...a, [e.key]: t }))}
@@ -207,12 +208,16 @@ export default function Review() {
       <Button title="Agregar bloque" icon="plus" variant="soft"
         onPress={() => setDraft({ ...draft, blocks: [...draft.blocks, { key: newKey(), kind: 'day', name: `Día ${draft.blocks.filter((x) => x.kind === 'day').length + 1}`, exercises: [] }] })} />
 
-      {initial?.jobId ? (
+      {initial?.source ? (
         <Card>
-          <Label>¿La IA leyó algo mal?</Label>
-          <Body size={14} color={colors.muted}>Escribile cómo es y vuelve a leer el plan completo. Ej.: “los (6+15) son drop sets”, “Rusos son 3 series de 12”.</Body>
+          <Label>{generated ? '¿Querés cambiar algo?' : '¿La IA leyó algo mal?'}</Label>
+          <Body size={14} color={colors.muted}>
+            {generated
+              ? 'Pedile cambios y arma el plan de nuevo. Ej.: “sin sentadilla con barra”, “más trabajo de glúteos”, “días de 45 minutos”.'
+              : 'Escribile cómo es y vuelve a leer el plan completo. Ej.: “los (6+15) son drop sets”, “Rusos son 3 series de 12”.'}
+          </Body>
           <Field label="Indicación para la IA" value={newInstruction} onChangeText={setNewInstruction} multiline style={[onCard, { minHeight: 72 }]} />
-          <Button title="Volver a leer el plan" icon="sparkle" variant="soft" size="md" loading={rereading} onPress={() => reread(newInstruction)} />
+          <Button title={generated ? 'Volver a armar el plan' : 'Volver a leer el plan'} icon="sparkle" variant="soft" size="md" loading={rereading} onPress={() => reread(newInstruction)} />
         </Card>
       ) : null}
 

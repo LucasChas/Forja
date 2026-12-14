@@ -19,6 +19,10 @@ export default function Routines() {
         <Button title="Importar" icon="upload" style={{ flex: 1 }} onPress={() => router.push('/import')} />
         <Button title="Nueva" icon="plus" variant="soft" style={{ flex: 1 }} onPress={() => router.push('/routine/new')} />
       </Row>
+      <Row>
+        <Button title="Armar con IA" icon="sparkle" variant="soft" size="md" style={{ flex: 1 }} onPress={() => router.push('/import/generate')} />
+        <Button title="Biblioteca" icon="list" variant="soft" size="md" style={{ flex: 1 }} onPress={() => router.push('/library')} />
+      </Row>
       {q.error ? <ErrorBox error={q.error} onRetry={q.refetch} /> : null}
       {q.data?.length === 0 ? <Empty title="Todavía nada" text="Importá el plan del mes o creá una rutina desde cero." /> : null}
       {q.data?.map((r) => (

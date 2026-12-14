@@ -1,15 +1,17 @@
-import type { AiRoutine } from './api';
+import type { AiRoutine, AiSource } from './api';
 import type { DraftRoutine } from './types';
 
 // Borrador en memoria entre la pantalla de importación y la de revisión.
-let current: { jobId: string; draft: DraftRoutine; instructions?: string } | null = null;
+// source: de dónde salió (archivo, texto pegado o rutina armada por la IA), para poder volver a pedírsela.
+let current: { jobId?: string; source?: AiSource; draft: DraftRoutine; instructions?: string } | null = null;
 
 let seq = 0;
 const key = () => `k${++seq}`;
 
-export function setDraftFromAi(jobId: string, ai: AiRoutine, instructions?: string) {
+export function setDraftFromAi(source: AiSource, ai: AiRoutine, instructions?: string) {
   current = {
-    jobId,
+    jobId: source.kind === 'job' ? source.jobId : undefined,
+    source,
     instructions,
     draft: {
       name: ai.name ?? '',

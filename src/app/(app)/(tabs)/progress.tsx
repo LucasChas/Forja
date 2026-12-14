@@ -12,6 +12,7 @@ import { Sparkline, WeeklyBars } from '@/components/ProgressChart';
 import { Heatmap } from '@/components/Heatmap';
 import { MuscleBars, MuscleMap } from '@/components/MuscleMap';
 import { WeeklyShare } from '@/components/WeeklyShare';
+import { AiInsights } from '@/components/AiInsights';
 import { exportHistory } from '@/lib/body';
 import { useTheme } from '@/providers/ThemeProvider';
 import { radius, space } from '@/lib/theme';
@@ -61,6 +62,7 @@ export default function Progress() {
             </Row>
             <Heatmap days={data.days} />
           </Card>
+          <AiInsights />
           <WeeklyShare data={data} />
         </>
       ) : null}

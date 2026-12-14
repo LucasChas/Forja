@@ -118,11 +118,23 @@ Deno.serve(async (req) => {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError || !userData.user) return json({ error: 'No autenticado' }, 401);
 
-  const { job_id, instructions } = await req.json().catch(() => ({}));
+  const { job_id, instructions, text: pasted } = await req.json().catch(() => ({}));
   // Indicaciones del usuario al volver a leer el plan (ej. "los 6+15 son drop sets: bajo el peso").
   const extra = typeof instructions === 'string' && instructions.trim()
     ? `\n\nINDICACIONES DEL USUARIO (tienen prioridad sobre lo anterior; aplicalas y no vuelvas a preguntar por lo que ya aclaró):\n${instructions.trim().slice(0, 2000)}`
     : '';
+  // Texto pegado (ej. el WhatsApp del entrenador): no hay archivo ni trabajo de importación.
+  if (typeof pasted === 'string') {
+    const doc = pasted.trim().slice(0, 20000);
+    if (doc.length < 10) return json({ error: 'Pegá el texto del plan (al menos un ejercicio).' }, 400);
+    try {
+      const result = await askGemini(apiKey, [{ text: `PLAN DEL ENTRENADOR (texto):\n${doc}` }, { text: PROMPT + extra }]);
+      return json({ result });
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : String(e) }, 502);
+    }
+  }
+
   if (!job_id) return json({ error: 'Falta job_id' }, 400);
 
   const { data: job, error: jobError } = await supabase.from('import_jobs').select('*').eq('id', job_id).single();
@@ -134,48 +146,7 @@ Deno.serve(async (req) => {
     const { data: file, error: dlError } = await supabase.storage.from('routine-files').download(job.file_path);
     if (dlError || !file) throw new Error('No se pudo leer el archivo subido');
     const data = toBase64(new Uint8Array(await file.arrayBuffer()));
-
-    // Gemini a veces responde 503 ("high demand") o 500/504 por picos de uso: se reintenta
-    // el mismo modelo una vez con espera y, si sigue saturado, se pasa al siguiente modelo.
-    let text: string | undefined;
-    let lastError = '';
-    let busy = false;
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    models: for (const model of MODELS) {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ inline_data: { mime_type: job.mime_type, data } }, { text: PROMPT + extra }] }],
-            generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.1 },
-          }),
-        });
-        if (res.status === 404) { lastError = `${model} no está disponible`; continue models; }
-        if ([500, 502, 503, 504].includes(res.status)) {
-          busy = true;
-          lastError = `${model} saturado (${res.status})`;
-          if (attempt === 0) { await sleep(2500); continue; }
-          continue models;
-        }
-        if (res.status === 429) { busy = true; lastError = `${model} sin cuota`; continue models; }
-        if (!res.ok) {
-          const detail = (await res.text()).slice(0, 300);
-          if (res.status === 400 && /API key/i.test(detail)) throw new Error('La clave de Gemini (GEMINI_API_KEY) no es válida.');
-          throw new Error(`La IA respondió ${res.status}: ${detail}`);
-        }
-        const body = await res.json();
-        text = body?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) break models;
-        lastError = 'La IA no devolvió contenido';
-        continue models;
-      }
-    }
-    if (!text && busy) {
-      throw new Error('La IA de Google está saturada en este momento (no es un problema de tu archivo). Esperá un par de minutos y tocá "Leer con IA" de nuevo.');
-    }
-    if (!text) throw new Error(`No se pudo leer la rutina con la IA (${lastError}). Si persiste, configurá el secreto GEMINI_MODEL con un modelo vigente.`);
-    const result = JSON.parse(text);
+    const result = await askGemini(apiKey, [{ inline_data: { mime_type: job.mime_type, data } }, { text: PROMPT + extra }]);
 
     await supabase.from('import_jobs').update({ status: 'done', result }).eq('id', job_id);
     return json({ job_id, result });
@@ -185,3 +156,48 @@ Deno.serve(async (req) => {
     return json({ error: message }, 502);
   }
 });
+
+/** Llama a Gemini con reintentos y modelos de respaldo; devuelve el JSON de la rutina. */
+async function askGemini(apiKey: string, parts: unknown[]) {
+  // Gemini a veces responde 503 ("high demand") o 500/504 por picos de uso: se reintenta
+  // el mismo modelo una vez con espera y, si sigue saturado, se pasa al siguiente modelo.
+  let text: string | undefined;
+  let lastError = '';
+  let busy = false;
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  models: for (const model of MODELS) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.1 },
+        }),
+      });
+      if (res.status === 404) { lastError = `${model} no está disponible`; continue models; }
+      if ([500, 502, 503, 504].includes(res.status)) {
+        busy = true;
+        lastError = `${model} saturado (${res.status})`;
+        if (attempt === 0) { await sleep(2500); continue; }
+        continue models;
+      }
+      if (res.status === 429) { busy = true; lastError = `${model} sin cuota`; continue models; }
+      if (!res.ok) {
+        const detail = (await res.text()).slice(0, 300);
+        if (res.status === 400 && /API key/i.test(detail)) throw new Error('La clave de Gemini (GEMINI_API_KEY) no es válida.');
+        throw new Error(`La IA respondió ${res.status}: ${detail}`);
+      }
+      const body = await res.json();
+      text = body?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) break models;
+      lastError = 'La IA no devolvió contenido';
+      continue models;
+    }
+  }
+  if (!text && busy) {
+    throw new Error('La IA de Google está saturada en este momento (no es un problema de tu archivo). Esperá un par de minutos y tocá "Leer con IA" de nuevo.');
+  }
+  if (!text) throw new Error(`No se pudo leer la rutina con la IA (${lastError}). Si persiste, configurá el secreto GEMINI_MODEL con un modelo vigente.`);
+  return JSON.parse(text);
+}

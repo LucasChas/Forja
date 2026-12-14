@@ -208,6 +208,40 @@ export async function parseJob(jobId: string, instructions?: string): Promise<Ai
   return data.result as AiRoutine;
 }
 
+async function invoke<T>(fn: string, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(fn, { body });
+  if (error) {
+    let detail = error.message;
+    try { detail = (await (error as any).context?.json())?.error ?? detail; } catch {}
+    if (/not found|404/i.test(detail) && fn === 'ai-coach') detail = 'Falta publicar la función ai-coach en Supabase (supabase functions deploy ai-coach).';
+    throw new Error(detail);
+  }
+  return data as T;
+}
+
+/** Lee un plan pegado como texto (ej. el WhatsApp del entrenador). */
+export async function parseText(text: string, instructions?: string): Promise<AiRoutine> {
+  return (await invoke<{ result: AiRoutine }>('parse-routine', { text, instructions })).result;
+}
+
+export type GenerateParams = {
+  goal: string; level: string; days: number; minutes: number; equipment: string; focus?: string; limits?: string; notes?: string;
+};
+
+/** La IA arma una rutina a medida. */
+export async function generateRoutine(params: GenerateParams): Promise<AiRoutine> {
+  return (await invoke<{ result: AiRoutine }>('ai-coach', { action: 'generate', params })).result;
+}
+
+/** De dónde salió un borrador: se usa para volver a pedírselo a la IA con indicaciones. */
+export type AiSource = { kind: 'job'; jobId: string } | { kind: 'text'; text: string } | { kind: 'generate'; params: GenerateParams };
+
+export async function rereadSource(source: AiSource, instructions: string): Promise<AiRoutine> {
+  if (source.kind === 'job') return parseJob(source.jobId, instructions);
+  if (source.kind === 'text') return parseText(source.text, instructions);
+  return generateRoutine({ ...source.params, notes: [source.params.notes, instructions].filter(Boolean).join('\n') });
+}
+
 export type AiRoutine = {
   name: string;
   blocks: { kind: BlockKind; name: string; exercises: { name: string; original?: string; sets: number; scheme: string; notes?: string; confidence?: number; equipment?: import('./equipment').Equipment; question?: string; superset?: boolean }[] }[];
@@ -481,4 +515,48 @@ export async function openSessionForBlock(blockId: string): Promise<{ id: string
   const since = new Date(Date.now() - 12 * 3600_000).toISOString();
   return unwrap(await supabase.from('workout_sessions').select('id, notes').eq('block_id', blockId).is('finished_at', null)
     .gte('started_at', since).order('started_at', { ascending: false }).limit(1).maybeSingle());
+}
+
+// Análisis del progreso con IA ----------------------------------------------------------
+export type Insight = { kind: 'good' | 'stall' | 'imbalance' | 'deload' | 'tip'; title: string; text: string };
+export type Analysis = { headline: string; insights: Insight[]; at: string };
+
+/** Resumen compacto de los datos (sin nombres ni mails) para que la IA lo analice. */
+export async function analyzeProgress(): Promise<Analysis> {
+  const o = await progressOverview();
+  const round = (n: number) => Math.round(n * 10) / 10;
+  const summary = {
+    weeklyTarget: o.weeklyTarget,
+    streakWeeks: o.streak,
+    totalSessions: o.totalSessions,
+    weeks: o.weeks.map((w) => ({ start: localDay(w.start), sessions: w.count, volumeKg: Math.round(w.volume) })),
+    setsPerMuscle: o.muscles.map((m) => ({ muscle: m.muscle, thisWeek: m.week, avgPrev4Weeks: round(m.avg) })),
+    exercises: o.groups.flatMap((g) => g.items).map((i) => ({
+      name: i.exercise.name, metric: i.metric, sessions: i.sessions, lastSessions: i.spark.map(round), best: round(i.best),
+    })),
+    recentRecords: o.records.map((r) => ({ exercise: r.name, date: r.date.slice(0, 10), value: round(r.value), metric: r.metric })),
+  };
+  const res = await invoke<{ result: Omit<Analysis, 'at'> }>('ai-coach', { action: 'analyze', summary });
+  return { ...res.result, at: new Date().toISOString() };
+}
+
+// Biblioteca -----------------------------------------------------------------------------
+/** Grupo muscular elegido a mano (pisa al deducido por el nombre). */
+export async function setExerciseMuscle(exerciseId: string, muscle: Muscle | null) {
+  const { error } = await supabase.from('exercises').update({ muscle_group: muscle }).eq('id', exerciseId);
+  if (error && /muscle_group/.test(error.message)) {
+    throw new Error('Falta aplicar la migración de v1.3 en Supabase (supabase/migrations/20261216000000_v13.sql).');
+  }
+  if (error) throw error;
+}
+
+/** Suma un ejercicio del catálogo a tu biblioteca, con su grupo, tipo de carga y tutorial. */
+export async function addFromCatalog(item: import('./catalog').CatalogItem) {
+  const ex = await ensureExercise(item.name);
+  await Promise.allSettled([
+    setExerciseMuscle(ex.id, item.muscle),
+    ex.equipment ? Promise.resolve() : setExerciseEquipment(ex.id, item.equipment, item.equipment === 'barbell' ? 20 : null),
+  ]);
+  void autoAssignVideo(ex).catch(() => {});
+  return ex;
 }
