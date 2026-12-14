@@ -4,8 +4,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import {
-  finishSession, getBlock, setSessionNotes, lastSetsByExercise, openSessionForBlock, sessionSets, setExerciseEquipment, startSession, upsertSet,
+  finishSession, getBlock, setSessionNotes, lastSetsByExercise, listExercises, openSessionForBlock, replaceBlockExercise, sessionSets, setExerciseEquipment, startSession, upsertSet,
 } from '@/lib/api';
+import { endsRound, supersetLabels } from '@/lib/superset';
+import { SwapExercise } from '@/components/SwapExercise';
 import { EQUIPMENT, baseOf, equipmentOf, sideFromTotal, totalFromSide, type Equipment } from '@/lib/equipment';
 import { EquipmentPicker } from '@/components/EquipmentPicker';
 import { PlateCalculator } from '@/components/PlateCalculator';
@@ -23,7 +25,7 @@ import { Icon } from '@/components/Icon';
 import { DiffPill } from '@/components/DiffPill';
 import { useTheme } from '@/providers/ThemeProvider';
 import { fonts, radius } from '@/lib/theme';
-import type { BlockExercise, SetLog, SetPart } from '@/lib/types';
+import type { BlockExercise, Exercise, SetLog, SetPart } from '@/lib/types';
 
 /** kg es lo que se escribe: el peso por lado con barra o discos, o el peso directo en los demás casos.
  *  parts: tramos de una serie compuesta (drop set / rest-pause), cada uno con sus reps y su peso. */
@@ -40,6 +42,28 @@ function targetParts(be: BlockExercise): (number[] | null)[] {
   const parsed = parseScheme(be.scheme, be.reps.length);
   const ok = parsed.valid && parsed.parts.length === be.reps.length;
   return be.reps.map((_, i) => (ok && parsed.parts[i].length > 1 ? parsed.parts[i] : null));
+}
+
+/** Series iniciales de un ejercicio: lo ya guardado en esta sesión o, si no, el peso de la última vez. */
+function buildSets(be: BlockExercise, eq: Equipment, base: number, current: SetLog[], prevList: SetLog[] | undefined): SetState[] {
+  const tp = targetParts(be);
+  return be.reps.map((target, i) => {
+    const saved = current.find((s) => s.block_exercise_id === be.id && s.set_number === i + 1);
+    const last = prevList?.[i] ?? prevList?.at(-1);
+    const from = saved?.weight_kg != null ? saved : last?.weight_kg != null ? last : null;
+    const kg = from ? fmtW(inputFromLog(from, eq, base)) : '';
+    const state: SetState = { reps: String(saved?.reps ?? (target || '')), kg, done: saved?.done ?? false, rir: saved?.rir ?? null };
+    const segs = tp[i];
+    if (segs) {
+      // Pesos de cada tramo: lo guardado en esta sesión, si no lo de la última vez; el 1er tramo cae al peso de la serie.
+      const src = saved?.parts ?? (last?.parts && last.parts.length === segs.length ? last.parts : null);
+      state.parts = segs.map((t, j) => ({
+        reps: String(src?.[j]?.reps ?? t),
+        kg: src?.[j] ? fmtW(partInput(src[j], eq, base)) : j === 0 ? kg : '',
+      }));
+    }
+    return state;
+  });
 }
 
 /** Reps hechas en una serie (suma de los tramos si es compuesta). */
@@ -71,44 +95,48 @@ export default function Workout() {
   const [askRir, setAskRir] = useState(() => globalThis.localStorage?.getItem('forja.rir') === '1');
   const [applied, setApplied] = useState<Record<string, boolean>>({}); // sugerencias ya aplicadas o descartadas
   const [warmOpen, setWarmOpen] = useState<Record<string, boolean>>({});
+  const [swaps, setSwaps] = useState<Record<string, Exercise>>({}); // ejercicios cambiados solo por hoy
+  const [swapFor, setSwapFor] = useState<string | null>(null);
+
+  // Ejercicios del bloque con los cambios de hoy aplicados.
+  const items: BlockExercise[] = (block.data?.block_exercises ?? []).map((be) =>
+    swaps[be.id] ? { ...be, exercise: swaps[be.id], exercise_id: swaps[be.id].id } : be);
+  const tags = supersetLabels(items);
 
   // Precarga: sesión abierta (si se retoma) y últimos pesos de cada ejercicio.
   useEffect(() => {
     if (!block.data) return;
     (async () => {
-      const items = block.data.block_exercises;
       const open = await openSessionForBlock(blockId).catch(() => null);
       sessionId.current = open?.id ?? null;
       if (open?.notes) setNotes(open.notes);
-      const [prev, current] = await Promise.all([
-        lastSetsByExercise(items.map((i) => i.exercise_id), open?.id).catch(() => ({})),
-        open ? sessionSets(open.id).catch(() => [] as SetLog[]) : Promise.resolve([] as SetLog[]),
-      ]);
+      const current = open ? await sessionSets(open.id).catch(() => [] as SetLog[]) : [];
+      // Si se retoma una sesión donde se cambió un ejercicio, se recupera el cambio.
+      const swapped: Record<string, string> = {};
+      for (const row of current) {
+        const be = block.data.block_exercises.find((x) => x.id === row.block_exercise_id);
+        if (be && row.exercise_id !== be.exercise_id) swapped[be.id] = row.exercise_id;
+      }
+      const resumed: Record<string, Exercise> = {};
+      if (Object.keys(swapped).length) {
+        const all = await listExercises().catch(() => [] as Exercise[]);
+        for (const [beId, exId] of Object.entries(swapped)) {
+          const ex = all.find((e) => e.id === exId);
+          if (ex) resumed[beId] = ex;
+        }
+      }
+      const items = block.data.block_exercises.map((be) =>
+        resumed[be.id] ? { ...be, exercise: resumed[be.id], exercise_id: resumed[be.id].id } : be);
+      const prev = await lastSetsByExercise(items.map((i) => i.exercise_id), open?.id).catch(() => ({} as Record<string, SetLog[]>));
       setPrevious(prev);
+      setSwaps(resumed);
       const init: Record<string, SetState[]> = {};
       const g: Record<string, Gear> = {};
       for (const be of items) {
         const eq = equipmentOf(be.exercise, block.data.kind);
         const base = baseOf(be.exercise, block.data.kind);
         g[be.exercise_id] = { equipment: eq, base };
-        const tp = targetParts(be);
-        init[be.id] = be.reps.map((target, i) => {
-          const saved = current.find((s) => s.block_exercise_id === be.id && s.set_number === i + 1);
-          const last = (prev as Record<string, SetLog[]>)[be.exercise_id]?.[i] ?? (prev as Record<string, SetLog[]>)[be.exercise_id]?.at(-1);
-          const from = saved?.weight_kg != null ? saved : last?.weight_kg != null ? last : null;
-          const kg = from ? fmtW(inputFromLog(from, eq, base)) : '';
-          const state: SetState = { reps: String(saved?.reps ?? (target || '')), kg, done: saved?.done ?? false, rir: saved?.rir ?? null };
-          const segs = tp[i];
-          if (segs) {
-            // Pesos de cada tramo: lo guardado en esta sesión, si no lo de la última vez; el 1er tramo cae al peso de la serie.
-            const src = saved?.parts ?? (last?.parts && last.parts.length === segs.length ? last.parts : null);
-            state.parts = segs.map((t, j) => ({
-              reps: String(src?.[j]?.reps ?? saved?.parts?.[j]?.reps ?? t),
-              kg: src?.[j] ? fmtW(partInput(src[j], eq, base)) : j === 0 ? kg : '',
-            }));
-          }
-          return state;
-        });
+        init[be.id] = buildSets(be, eq, base, current, prev[be.exercise_id]);
       }
       setGear(g);
       setSets(init);
@@ -189,7 +217,7 @@ export default function Workout() {
       };
       setSets((all) => {
         const out = { ...all };
-        for (const item of block.data!.block_exercises.filter((x) => x.exercise_id === be.exercise_id)) {
+        for (const item of items.filter((x) => x.exercise_id === be.exercise_id)) {
           out[item.id] = (all[item.id] ?? []).map((st) => ({
             ...st, kg: convert(st.kg), parts: st.parts?.map((p) => ({ ...p, kg: convert(p.kg) })),
           }));
@@ -211,7 +239,32 @@ export default function Workout() {
     const done = !cur.done;
     Haptics.impactAsync(done ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
     update(be, index, { done }, true);
-    if (done) changeRest(restDeadline(restSeconds));
+    // En una superserie se pasa directo al ejercicio siguiente: el descanso va al cerrar la vuelta.
+    if (done && endsRound(items, items.findIndex((x) => x.id === be.id))) changeRest(restDeadline(restSeconds));
+  }
+
+  /** Cambia el ejercicio de hoy (y, si se pide, también en la rutina). */
+  async function swapExercise(be: BlockExercise, exercise: Exercise, alsoRoutine: boolean) {
+    const kind = block.data!.kind;
+    const eq = equipmentOf(exercise, kind);
+    const base = baseOf(exercise, kind);
+    const prev = await lastSetsByExercise([exercise.id], sessionId.current ?? undefined).catch(() => ({} as Record<string, SetLog[]>));
+    if (alsoRoutine) {
+      try {
+        await replaceBlockExercise(be.id, exercise.id);
+        // La rutina cambia, pero esta pantalla no se recarga (no se pierde lo que estás anotando).
+        qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'block' });
+      } catch (e) {
+        Alert.alert('No se cambió en la rutina', e instanceof Error ? e.message : String(e));
+      }
+    }
+    const next = { ...be, exercise, exercise_id: exercise.id };
+    setPrevious((p) => ({ ...p, [exercise.id]: prev[exercise.id] ?? [] }));
+    setGear((all) => ({ ...all, [exercise.id]: { equipment: eq, base } }));
+    setSets((all) => ({ ...all, [be.id]: buildSets(next, eq, base, [], prev[exercise.id]) }));
+    setSwaps((all) => ({ ...all, [be.id]: exercise }));
+    setApplied((a) => ({ ...a, [be.id]: false }));
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
   }
 
   async function finish() {
@@ -296,15 +349,29 @@ export default function Workout() {
         Las reps vienen cargadas con el objetivo. Si hiciste otra cantidad, cambiala y marcá la serie: vas a ver cuántas hiciste de más o de menos.
       </Body>
 
-      {block.data.block_exercises.map((be, i) => {
+      {items.map((be, i) => {
         const prev = previous[be.exercise_id];
         const g = gear[be.exercise_id] ?? { equipment: equipmentOf(be.exercise, block.data!.kind), base: baseOf(be.exercise, block.data!.kind) };
         const noWeight = g.equipment === 'bodyweight';
         const info = EQUIPMENT[g.equipment];
         return (
-          <ExerciseCard key={be.id} item={be} index={i}
+          <ExerciseCard key={be.id} item={be} index={i} tag={tags[i]}
             footer={
               <View style={{ gap: 8 }}>
+                {tags[i] && !endsRound(items, i) ? (
+                  <Body size={12} color={colors.muted}>Superserie: después de cada serie pasá al siguiente sin descansar.</Body>
+                ) : null}
+                {!(sets[be.id] ?? []).some((x) => x.done) ? (
+                  <PressableScale onPress={() => setSwapFor(be.id)} accessibilityRole="button" accessibilityLabel={`Cambiar ${be.exercise.name} por otro ejercicio`}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4 }}>
+                    <Icon name="swap" color={colors.muted} />
+                    <Body size={13} weight="semibold" color={colors.muted}>
+                      {swaps[be.id] ? `Cambiado hoy (en lugar de ${block.data!.block_exercises[i].exercise.name})` : 'Cambiar ejercicio'}
+                    </Body>
+                  </PressableScale>
+                ) : swaps[be.id] ? (
+                  <Body size={12} color={colors.muted}>Cambiado hoy, en lugar de {block.data!.block_exercises[i].exercise.name}.</Body>
+                ) : null}
                 <View style={{ backgroundColor: colors.bg, borderRadius: radius.lg, padding: 12, gap: 4 }}>
                   <EquipmentPicker compact equipment={g.equipment} base={g.base} onChange={(eq, base) => changeGear(be, eq, base)} />
                   {info.perSide ? (
@@ -423,7 +490,7 @@ export default function Workout() {
       </View>
       <Button title="Terminar entrenamiento" icon="check" variant="ink" onPress={finish} />
       {(() => {
-        const be = block.data.block_exercises.find((x) => x.id === plateFor);
+        const be = items.find((x) => x.id === plateFor);
         if (!be) return null;
         const g = gear[be.exercise_id];
         const idx = nextIndex(be);
@@ -433,6 +500,13 @@ export default function Workout() {
           <PlateCalculator visible base={g.base} baseWord={g.equipment === 'plate_loaded' ? 'carro' : 'barra'}
             initialTotal={side != null ? totalFromSide(side, g.base) : null} onClose={() => setPlateFor(null)}
             onUse={(v) => (st?.parts ? updatePart(be, idx, 0, { kg: fmtW(v) }) : update(be, idx, { kg: fmtW(v) }))} />
+        );
+      })()}
+      {(() => {
+        const be = items.find((x) => x.id === swapFor);
+        return (
+          <SwapExercise visible={!!be} current={be?.exercise.name ?? ''} onClose={() => setSwapFor(null)}
+            onPick={(ex, also) => swapExercise(be!, ex, also)} />
         );
       })()}
       {restEndsAt ? <View style={{ height: 96 }} /> : null}

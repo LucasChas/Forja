@@ -3,10 +3,11 @@ import { Alert, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  addBlock, deleteBlock, deleteBlockExercise, deleteRoutine, getRoutine, moveBlockExercise, renameRoutine, setActiveRoutine, updateBlock,
+  addBlock, deleteBlock, deleteBlockExercise, deleteRoutine, getRoutine, moveBlockExercise, renameRoutine, setActiveRoutine, setSuperset, updateBlock,
 } from '@/lib/api';
 import { Body, Button, Card, Display, ErrorBox, Field, IconButton, Label, Loading, PillTabs, Row, Screen } from '@/components/ui';
 import { ExerciseCard } from '@/components/ExerciseCard';
+import { supersetLabels } from '@/lib/superset';
 import { useTheme } from '@/providers/ThemeProvider';
 import type { Block, BlockKind } from '@/lib/types';
 
@@ -82,6 +83,7 @@ function BlockSection({ block, editMode, onMutate }: { block: Block; editMode: b
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(block.name);
   const items = block.block_exercises;
+  const tags = supersetLabels(items);
 
   return (
     <View style={{ gap: 12, marginTop: 12 }}>
@@ -107,8 +109,13 @@ function BlockSection({ block, editMode, onMutate }: { block: Block; editMode: b
       )}
 
       {items.map((be, i) => (
-        <ExerciseCard key={be.id} item={be} index={i}
+        <ExerciseCard key={be.id} item={be} index={i} tag={tags[i]}
           footer={!editMode ? undefined : (
+            <View style={{ gap: 8 }}>
+            {i < items.length - 1 ? (
+              <Button title={be.superset_next ? 'Separar del siguiente' : 'Superserie con el siguiente'} icon={be.superset_next ? 'x' : 'plus'}
+                variant="soft" size="md" onPress={() => onMutate(() => setSuperset(be.id, !be.superset_next))} />
+            ) : null}
             <Row style={{ justifyContent: 'flex-end' }}>
               <IconButton icon="arrowUp" label="Subir" size={40} onPress={() => onMutate(() => moveBlockExercise(items, i, i - 1))} />
               <IconButton icon="arrowDown" label="Bajar" size={40} onPress={() => onMutate(() => moveBlockExercise(items, i, i + 1))} />
@@ -117,6 +124,7 @@ function BlockSection({ block, editMode, onMutate }: { block: Block; editMode: b
               <IconButton icon="trash" label={`Eliminar ${be.exercise.name}`} size={40}
                 onPress={() => confirm('Eliminar ejercicio', `Se quita “${be.exercise.name}” de ${block.name}.`, () => onMutate(() => deleteBlockExercise(be.id)))} />
             </Row>
+            </View>
           )}
         />
       ))}

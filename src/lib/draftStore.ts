@@ -20,7 +20,7 @@ export function setDraftFromAi(jobId: string, ai: AiRoutine, instructions?: stri
         exercises: (b.exercises ?? []).map((e) => ({
           key: key(), name: e.name ?? '', original: e.original, scheme: e.scheme ?? '',
           sets: Number(e.sets) || 0, notes: e.notes ?? '', confidence: e.confidence, equipment: e.equipment,
-          question: e.question?.trim() || undefined,
+          question: e.question?.trim() || undefined, superset: !!e.superset,
         })),
       })),
     },

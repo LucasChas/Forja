@@ -54,6 +54,7 @@ Leé TODO el documento, incluidas las anotaciones a mano, y devolvé SOLO JSON c
         · Ejercicios por tiempo: "3x30s".
     - "notes": todo lo demás que indique el entrenador para ese ejercicio: columnas de observación o cadencia, ángulos ("30°"), "horizontal", "últimas 2 drop set", "última rest pause", descansos, "total", etc. Explicá brevemente los drop sets o rest-pause. "" si no hay nada.
     - "equipment": cómo se carga: "barbell" (barra libre o Smith), "dumbbell" (mancuernas o kettlebell), "machine" (polea, cable o máquina de placas), "plate_loaded" (máquina con discos: prensa, hack, pendular, remo hammer), "bodyweight" (peso corporal, TRX, abdominales). Si el nombre no lo dice, elegí el más habitual.
+    - "superset": true si este ejercicio se hace en superserie (biserie, triserie, circuito) con el SIGUIENTE del mismo bloque, sin descanso entre ellos. Suele marcarse con llaves, letras "A1/A2", "biserie", "superserie", "SS" o "+" entre nombres de ejercicios. El último de la cadena va en false. false si no.
     - "confidence": 0 a 1, qué tan seguro estás de esta lectura.
     - "question": si el esquema tiene series compuestas ("+") o algo que se pueda interpretar de más de una forma, una pregunta corta en español para que el usuario confirme, nombrando las series. Ej.: "En las series 3 y 4 dice (6+15): ¿son 6 reps pesadas y, sin descanso, 15 reps con menos peso en la misma serie?". También si una nota dice "drop set" o "rest pause" sin indicar las reps de cada tramo. "" si no hay dudas.
 - Las anotaciones a mano fuera de las tablas (ej. "Rusos 3x12", "Oblicuos 4x40 total", "Cortos 6x20") suelen ser abdominales o core: ponelas en un bloque "warmup" llamado "Abdominales" al final, salvo que el documento diga otra cosa.
@@ -84,6 +85,7 @@ const SCHEMA = {
                 equipment: { type: 'STRING', enum: ['barbell', 'dumbbell', 'machine', 'plate_loaded', 'bodyweight'] },
                 confidence: { type: 'NUMBER' },
                 question: { type: 'STRING' },
+                superset: { type: 'BOOLEAN' },
               },
               required: ['name', 'sets', 'scheme'],
             },

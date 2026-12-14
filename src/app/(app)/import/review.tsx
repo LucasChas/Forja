@@ -136,7 +136,7 @@ export default function Review() {
             <PillTabs<BlockKind> items={[{ key: 'warmup', label: 'Calentamiento / core' }, { key: 'day', label: 'Día' }]} value={b.kind} onChange={(kind) => setBlock(b.key, { kind })} />
           </View>
 
-          {b.exercises.map((e) => {
+          {b.exercises.map((e, ei) => {
             const low = (e.confidence ?? 1) < LOW_CONFIDENCE || !!e.question;
             const parsed = parseScheme(e.scheme, e.sets);
             const compound = parsed.valid && hasCompound(parsed.parts);
@@ -186,6 +186,16 @@ export default function Review() {
                   </View>
                 </Row>
                 <Field label="Notas" value={e.notes} onChangeText={(notes) => setExercise(b.key, e.key, { notes })} multiline style={[onCard, { minHeight: 72 }]} />
+                {ei < b.exercises.length - 1 ? (
+                  <Row style={{ justifyContent: 'space-between', gap: 12 }}>
+                    <View style={{ flex: 1 }}>
+                      <Body size={14} weight="semibold">Superserie con el siguiente</Body>
+                      <Body size={12} color={colors.muted}>Se hacen seguidos, sin descanso entre ellos.</Body>
+                    </View>
+                    <Switch value={!!e.superset} onValueChange={(superset) => setExercise(b.key, e.key, { superset })}
+                      trackColor={{ true: colors.ink, false: colors.blockStrong }} thumbColor={colors.bg} accessibilityLabel={`Superserie de ${e.name} con el siguiente`} />
+                  </Row>
+                ) : null}
               </Card>
             );
           })}

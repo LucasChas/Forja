@@ -6,6 +6,7 @@ const paths = {
   check: [<Path key="p" d="M5 12.5l4.5 4.5L19 7.5" />],
   x: [<Path key="p" d="M6 6l12 12M18 6L6 18" />],
   minus: [<Path key="p" d="M5 12h14" />],
+  swap: [<Path key="p" d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />],
   disc: [<Path key="a" d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z" />, <Path key="b" d="M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4z" />],
   chevronRight: [<Path key="p" d="M9 6l6 6-6 6" />],
   chevronLeft: [<Path key="p" d="M15 6l-6 6 6 6" />],

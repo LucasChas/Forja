@@ -16,7 +16,7 @@ export async function openVideo(videoId: string) {
   return WebBrowser.openBrowserAsync(web);
 }
 
-export function ExerciseCard({ item, index, right, footer }: { item: BlockExercise; index?: number; right?: ReactNode; footer?: ReactNode }) {
+export function ExerciseCard({ item, index, right, footer, tag }: { item: BlockExercise; index?: number; right?: ReactNode; footer?: ReactNode; tag?: string | null }) {
   const { colors } = useTheme();
   const video = item.exercise.youtube_video_id;
   return (
@@ -26,6 +26,11 @@ export function ExerciseCard({ item, index, right, footer }: { item: BlockExerci
           <Display size={28} color={colors.muted} style={{ width: 30 }}>{String(index + 1).padStart(2, '0')}</Display>
         ) : null}
         <View style={{ flex: 1, gap: 2 }}>
+          {tag ? (
+            <View style={{ alignSelf: 'flex-start', backgroundColor: colors.accent, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginBottom: 2 }}>
+              <Body size={11} weight="bold" color="#FFFFFF">SUPERSERIE {tag}</Body>
+            </View>
+          ) : null}
           <Display size={19}>{item.exercise.name}</Display>
           <Body size={14} color={colors.muted}>{item.reps.length} series · {item.scheme || formatReps(item.reps)}</Body>
         </View>

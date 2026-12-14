@@ -107,6 +107,25 @@ export async function ensureExercise(name: string): Promise<Exercise> {
   return unwrap(await supabase.from('exercises').insert({ name: name.trim(), normalized_name: normalized }).select().single());
 }
 
+/** Todos los ejercicios del usuario, para elegir uno al cambiar en el momento. */
+export async function listExercises(): Promise<Exercise[]> {
+  return unwrap(await supabase.from('exercises').select('*').order('name'));
+}
+
+/** Marca o desmarca la superserie con el ejercicio siguiente del bloque. */
+export async function setSuperset(blockExerciseId: string, on: boolean) {
+  const { error } = await supabase.from('block_exercises').update({ superset_next: on }).eq('id', blockExerciseId);
+  if (error && /superset_next/.test(error.message)) {
+    throw new Error('Falta aplicar la migración de la v1.2 en Supabase (supabase/migrations/20261215000000_v12.sql).');
+  }
+  if (error) throw new Error(error.message);
+}
+
+/** Cambia el ejercicio de un lugar de la rutina (ej. la máquina ya no está): el historial del anterior se conserva. */
+export async function replaceBlockExercise(blockExerciseId: string, exerciseId: string) {
+  unwrap(await supabase.from('block_exercises').update({ exercise_id: exerciseId }).eq('id', blockExerciseId));
+}
+
 export async function saveBlockExercise(input: {
   id?: string; blockId: string; name: string; scheme: string; sets?: number; notes?: string; position: number;
 }) {
@@ -116,9 +135,12 @@ export async function saveBlockExercise(input: {
     block_id: input.blockId, exercise_id: exercise.id, scheme: input.scheme.trim(), reps,
     notes: input.notes?.trim() || null, position: input.position,
   };
-  if (input.id) unwrap(await supabase.from('block_exercises').update(row).eq('id', input.id));
-  else unwrap(await supabase.from('block_exercises').insert(row));
-  return exercise;
+  if (input.id) {
+    unwrap(await supabase.from('block_exercises').update(row).eq('id', input.id));
+    return { ...exercise, blockExerciseId: input.id };
+  }
+  const created: { id: string } = unwrap(await supabase.from('block_exercises').insert(row).select('id').single());
+  return { ...exercise, blockExerciseId: created.id };
 }
 
 export async function deleteBlockExercise(id: string) {
@@ -187,7 +209,7 @@ export async function parseJob(jobId: string, instructions?: string): Promise<Ai
 
 export type AiRoutine = {
   name: string;
-  blocks: { kind: BlockKind; name: string; exercises: { name: string; original?: string; sets: number; scheme: string; notes?: string; confidence?: number; equipment?: import('./equipment').Equipment; question?: string }[] }[];
+  blocks: { kind: BlockKind; name: string; exercises: { name: string; original?: string; sets: number; scheme: string; notes?: string; confidence?: number; equipment?: import('./equipment').Equipment; question?: string; superset?: boolean }[] }[];
 };
 
 /** Guarda la rutina revisada y busca videos en segundo plano. */
@@ -198,8 +220,10 @@ export async function saveDraftRoutine(draft: DraftRoutine, opts: { jobId?: stri
     const block = await addBlock(routine.id, b.kind, b.name.trim() || `Bloque ${bi + 1}`, bi);
     for (const [ei, e] of b.exercises.entries()) {
       if (!e.name.trim()) continue;
-      const ex = await saveBlockExercise({ blockId: block.id, name: e.name, scheme: e.scheme, sets: e.sets, notes: e.notes, position: ei });
+      const { blockExerciseId, ...ex } = await saveBlockExercise({ blockId: block.id, name: e.name, scheme: e.scheme, sets: e.sets, notes: e.notes, position: ei });
       newExercises.push(ex);
+      // Superserie con el siguiente (no aplica al último del bloque). Si falta la migración, se guarda sin unir.
+      if (e.superset && ei < b.exercises.length - 1) await setSuperset(blockExerciseId, true).catch(() => {});
       // Tipo de carga sugerido por la IA, solo si el ejercicio todavía no tiene uno (si falta la migración, se deduce del nombre).
       if (e.equipment && !ex.equipment) {
         await setExerciseEquipment(ex.id, e.equipment, e.equipment === 'barbell' ? 20 : null).catch(() => {});

@@ -93,6 +93,8 @@ export type DraftExercise = {
   equipment?: import('./equipment').Equipment;
   /** Duda de la IA para que el usuario confirme (series compuestas, esquemas ambiguos). */
   question?: string;
+  /** Se hace en superserie con el siguiente ejercicio del bloque. */
+  superset?: boolean;
 };
 export type DraftBlock = { key: string; kind: BlockKind; name: string; exercises: DraftExercise[] };
 export type DraftRoutine = { name: string; blocks: DraftBlock[] };
