@@ -83,6 +83,7 @@ export default function Today() {
                     ? `${formatDuration(Math.round((Date.parse(s.finished_at) - Date.parse(s.started_at)) / 60000)) ?? 'Terminado'}`
                     : 'Sin terminar'}
                 </Body>
+                {s.notes ? <Body color={colors.muted} size={13} numberOfLines={2}>📝 {s.notes}</Body> : null}
               </View>
               <Body color={colors.muted} size={14}>{shortDate(s.started_at)}</Body>
             </Row>

@@ -14,7 +14,7 @@ import { useTheme, type ThemePreference } from '@/providers/ThemeProvider';
 import { Icon, LogoMark, type IconName } from '@/components/Icon';
 import { Body, Button, Display, Field, Label, PressableScale, Screen } from '@/components/ui';
 
-type OpenPanel = 'name' | 'password' | null;
+type OpenPanel = 'name' | 'email' | 'password' | 'unit' | null;
 
 function animate() {
   LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -127,7 +127,12 @@ export default function Profile() {
           }} onCancel={() => toggle('name')} />
         ) : null}
         <Divider />
-        <Row icon="mail" title="Email" value={email} badge={session?.user.email_confirmed_at ? 'Verificado' : undefined} />
+        <Row icon="mail" title="Email" value={session?.user.new_email ? `${email} → ${session.user.new_email}` : email}
+          badge={session?.user.new_email ? 'Cambio pendiente' : session?.user.email_confirmed_at ? 'Verificado' : undefined}
+          action={open === 'email' ? 'Cerrar' : 'Cambiar'} expanded={open === 'email'} onPress={() => toggle('email')} />
+        {open === 'email' ? (
+          <EmailEditor email={email} pending={session?.user.new_email ?? null} onCancel={() => toggle('email')} />
+        ) : null}
         <Divider />
         <Row icon="lock" title="Contraseña" value="••••••••" action={open === 'password' ? 'Cerrar' : 'Cambiar'}
           expanded={open === 'password'} onPress={() => toggle('password')} />
@@ -253,6 +258,63 @@ function NameEditor({ initial, onDone, onCancel }: { initial: string; onDone: ()
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Button title="Cancelar" variant="ghost" size="md" onPress={onCancel} style={{ flex: 1 }} />
         <Button title="Guardar" variant="ink" size="md" onPress={save} loading={saving} disabled={name.trim() === initial.trim()} style={{ flex: 1 }} />
+      </View>
+    </Panel>
+  );
+}
+
+function EmailEditor({ email, pending, onCancel }: { email: string; pending: string | null; onCancel: () => void }) {
+  const { colors } = useTheme();
+  const fieldStyle = usePanelField();
+  const [next, setNext] = useState('');
+  const [password, setPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+
+  async function save() {
+    const target = next.trim().toLowerCase();
+    setError(null);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) return setError('Escribí un email válido.');
+    if (target === email.toLowerCase()) return setError('Es el mismo email que ya usás.');
+    if (!password) return setError('Ingresá tu contraseña para confirmar que sos vos.');
+    setSaving(true);
+    // Se confirma la contraseña antes de pedir el cambio.
+    const check = await supabase.auth.signInWithPassword({ email, password });
+    if (check.error) {
+      setSaving(false);
+      return setError(check.error.code === 'invalid_credentials' ? 'La contraseña no es correcta.' : authErrorMessage(check.error));
+    }
+    const { error: e } = await supabase.auth.updateUser({ email: target });
+    setSaving(false);
+    if (e) return setError(e.code === 'email_exists' ? 'Ese email ya está usado por otra cuenta.' : authErrorMessage(e));
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setSentTo(target);
+  }
+
+  if (sentTo) {
+    return (
+      <Panel>
+        <Body weight="semibold">Revisá tu correo</Body>
+        <Body size={14} color={colors.muted}>
+          Te mandamos un mail a {sentTo}. Si también te llega uno a {email}, tocá el botón en los dos: el cambio se completa cuando confirmás ambos.
+          Hasta entonces seguís entrando con {email}.
+        </Body>
+        <Button title="Listo" variant="ink" size="md" onPress={onCancel} />
+      </Panel>
+    );
+  }
+
+  return (
+    <Panel>
+      {pending ? <Body size={14} color={colors.muted}>Hay un cambio a {pending} esperando confirmación por mail. Podés pedir otro.</Body> : null}
+      <Field label="Email nuevo" value={next} onChangeText={setNext} autoCapitalize="none" autoComplete="email" keyboardType="email-address"
+        textContentType="emailAddress" autoFocus style={fieldStyle} />
+      <Field label="Tu contraseña" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password"
+        error={error} onSubmitEditing={save} style={fieldStyle} />
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        <Button title="Cancelar" variant="ghost" size="md" onPress={onCancel} style={{ flex: 1 }} />
+        <Button title="Cambiar email" variant="ink" size="md" onPress={save} loading={saving} style={{ flex: 1 }} />
       </View>
     </Panel>
   );

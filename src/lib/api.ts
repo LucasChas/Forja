@@ -217,8 +217,15 @@ export async function startSession(routineId: string, blockId: string): Promise<
   return unwrap(await supabase.from('workout_sessions').insert({ routine_id: routineId, block_id: blockId }).select('id').single());
 }
 
-export async function finishSession(id: string) {
-  unwrap(await supabase.from('workout_sessions').update({ finished_at: new Date().toISOString() }).eq('id', id));
+export async function finishSession(id: string, notes?: string) {
+  const patch: Record<string, unknown> = { finished_at: new Date().toISOString() };
+  if (notes !== undefined) patch.notes = notes.trim() || null;
+  unwrap(await supabase.from('workout_sessions').update(patch).eq('id', id));
+}
+
+/** Notas libres del entrenamiento ("dormí mal", "me molestó el hombro"). */
+export async function setSessionNotes(id: string, notes: string) {
+  unwrap(await supabase.from('workout_sessions').update({ notes: notes.trim() || null }).eq('id', id));
 }
 
 export async function upsertSet(input: {
@@ -274,9 +281,9 @@ export async function sessionSets(sessionId: string): Promise<SetLog[]> {
 
 export async function recentSessions(limit = 10) {
   return unwrap(await supabase.from('workout_sessions')
-    .select('id, started_at, finished_at, block:routine_blocks(name), routine:routines(name)')
+    .select('id, started_at, finished_at, notes, block:routine_blocks(name), routine:routines(name)')
     .order('started_at', { ascending: false }).limit(limit)) as unknown as {
-      id: string; started_at: string; finished_at: string | null; block: { name: string } | null; routine: { name: string } | null;
+      id: string; started_at: string; finished_at: string | null; notes: string | null; block: { name: string } | null; routine: { name: string } | null;
     }[];
 }
 
@@ -302,7 +309,7 @@ async function doneLogs(exerciseId?: string): Promise<LogRow[]> {
 }
 
 async function finishedSessions(): Promise<SessionRow[]> {
-  return unwrap(await supabase.from('workout_sessions').select('id, started_at, finished_at, block_id')
+  return unwrap(await supabase.from('workout_sessions').select('id, started_at, finished_at, block_id, notes')
     .not('finished_at', 'is', null).order('started_at'));
 }
 
@@ -408,8 +415,8 @@ export async function getBlock(id: string): Promise<import('./types').Block> {
 }
 
 /** Sesión sin terminar de este bloque en las últimas 12 h (para retomar). */
-export async function openSessionForBlock(blockId: string): Promise<{ id: string } | null> {
+export async function openSessionForBlock(blockId: string): Promise<{ id: string; notes: string | null } | null> {
   const since = new Date(Date.now() - 12 * 3600_000).toISOString();
-  return unwrap(await supabase.from('workout_sessions').select('id').eq('block_id', blockId).is('finished_at', null)
+  return unwrap(await supabase.from('workout_sessions').select('id, notes').eq('block_id', blockId).is('finished_at', null)
     .gte('started_at', since).order('started_at', { ascending: false }).limit(1).maybeSingle());
 }

@@ -20,7 +20,7 @@ export function segmentsOf(r: Pick<LogRow, 'reps' | 'weight_kg' | 'parts'>): { k
   return [{ kg: Number(r.weight_kg ?? 0), reps: r.reps ?? 0 }];
 }
 
-export type SessionRow = { id: string; started_at: string; finished_at: string | null; block_id: string | null };
+export type SessionRow = { id: string; started_at: string; finished_at: string | null; block_id: string | null; notes?: string | null };
 
 export type SetDetail = {
   n: number; kg: number | null; reps: number | null; target: number | null; side: number | null; base: number | null;
@@ -31,6 +31,7 @@ export type ExerciseSession = {
   sessionId: string;
   date: string;
   durationMin: number | null;
+  notes: string | null;
   sets: SetDetail[];
   maxKg: number;
   e1rm: number;
@@ -81,6 +82,7 @@ export function summarize(logs: LogRow[], sessions: Map<string, SessionRow>): Ex
     out.push({
       sessionId,
       date,
+      notes: s?.notes ?? null,
       durationMin: s?.finished_at ? Math.round((Date.parse(s.finished_at) - Date.parse(s.started_at)) / 60000) : null,
       sets: rows.map((r) => ({
         n: r.set_number, kg: r.weight_kg == null ? null : Number(r.weight_kg), reps: r.reps, target: r.target_reps,

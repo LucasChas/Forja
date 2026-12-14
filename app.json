@@ -2,7 +2,7 @@
   "expo": {
     "name": "FORJA",
     "slug": "forja",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -55,6 +55,13 @@
             "backgroundColor": "#0A1628"
           }
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#D42A20"
+        }
       ]
     ],
     "scheme": "forja",
@@ -69,6 +76,14 @@
         "projectId": "e4f999d8-1245-4781-9305-f1e7541a4a4c"
       }
     },
-    "owner": "lucaschas"
+    "owner": "lucaschas",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/e4f999d8-1245-4781-9305-f1e7541a4a4c",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

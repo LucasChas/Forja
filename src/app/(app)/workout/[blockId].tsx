@@ -4,16 +4,19 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import {
-  finishSession, getBlock, lastSetsByExercise, openSessionForBlock, sessionSets, setExerciseEquipment, startSession, upsertSet,
+  finishSession, getBlock, setSessionNotes, lastSetsByExercise, openSessionForBlock, sessionSets, setExerciseEquipment, startSession, upsertSet,
 } from '@/lib/api';
 import { EQUIPMENT, baseOf, equipmentOf, sideFromTotal, totalFromSide, type Equipment } from '@/lib/equipment';
 import { EquipmentPicker } from '@/components/EquipmentPicker';
+import { PlateCalculator } from '@/components/PlateCalculator';
 import { formatKg, formatSet, parseDecimal } from '@/lib/text';
 import { repsDiff } from '@/lib/stats';
 import { parseScheme } from '@/lib/reps';
-import { Body, Button, Display, ErrorBox, IconButton, Label, Loading, PressableScale, Row, Screen } from '@/components/ui';
+import { Body, Button, Display, ErrorBox, Field, IconButton, Label, Loading, PressableScale, Row, Screen } from '@/components/ui';
 import { ExerciseCard } from '@/components/ExerciseCard';
-import { RestTimer } from '@/components/RestTimer';
+import { RestPicker, RestTimer } from '@/components/RestTimer';
+import { cancelRestEnd, getRestSeconds, scheduleRestEnd, setRestSeconds } from '@/lib/rest';
+import { useKeepAwake } from 'expo-keep-awake';
 import { Icon } from '@/components/Icon';
 import { DiffPill } from '@/components/DiffPill';
 import { useTheme } from '@/providers/ThemeProvider';
@@ -25,8 +28,8 @@ import type { BlockExercise, SetLog, SetPart } from '@/lib/types';
 type PartState = { reps: string; kg: string };
 type SetState = { reps: string; kg: string; done: boolean; parts?: PartState[] };
 type Gear = { equipment: Equipment; base: number };
-const REST_SECONDS = 90;
-const restDeadline = () => Date.now() + REST_SECONDS * 1000;
+
+const QUICK_NOTES = ['Me sentí fuerte', 'Dormí mal', 'Con molestias', 'Poco tiempo', 'Máquina ocupada'];
 
 /** Tramos objetivo de cada serie según el esquema ("10-8-6+15-6+15" → [[10],[8],[6,15],[6,15]]). */
 function targetParts(be: BlockExercise): (number[] | null)[] {
@@ -47,8 +50,19 @@ export default function Workout() {
   const [sets, setSets] = useState<Record<string, SetState[]>>({});
   const [previous, setPrevious] = useState<Record<string, SetLog[]>>({});
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
+  const [restSeconds, setRestSecondsState] = useState(getRestSeconds);
+  useKeepAwake(); // la pantalla no se apaga mientras entrenás
+
+  // Descanso: la cuenta en pantalla y una notificación para cuando no la estás mirando.
+  const changeRest = useCallback((endsAt: number | null) => {
+    setRestEndsAt(endsAt);
+    if (endsAt) scheduleRestEnd(endsAt); else cancelRestEnd();
+  }, []);
+  useEffect(() => () => { cancelRestEnd(); }, []);
   const [ready, setReady] = useState(false);
   const [gear, setGear] = useState<Record<string, Gear>>({});
+  const [plateFor, setPlateFor] = useState<string | null>(null); // block_exercise con la calculadora abierta
+  const [notes, setNotes] = useState('');
 
   // Precarga: sesión abierta (si se retoma) y últimos pesos de cada ejercicio.
   useEffect(() => {
@@ -57,6 +71,7 @@ export default function Workout() {
       const items = block.data.block_exercises;
       const open = await openSessionForBlock(blockId).catch(() => null);
       sessionId.current = open?.id ?? null;
+      if (open?.notes) setNotes(open.notes);
       const [prev, current] = await Promise.all([
         lastSetsByExercise(items.map((i) => i.exercise_id), open?.id).catch(() => ({})),
         open ? sessionSets(open.id).catch(() => [] as SetLog[]) : Promise.resolve([] as SetLog[]),
@@ -188,17 +203,39 @@ export default function Workout() {
     const done = !cur.done;
     Haptics.impactAsync(done ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
     update(be, index, { done }, true);
-    if (done) setRestEndsAt(restDeadline());
+    if (done) changeRest(Date.now() + restSeconds * 1000);
   }
 
   async function finish() {
     const doneCount = Object.values(sets).flat().filter((s) => s.done).length;
     if (doneCount === 0) return router.back();
-    if (sessionId.current) await finishSession(sessionId.current).catch(() => {});
+    if (sessionId.current) await finishSession(sessionId.current, notes).catch(() => {});
     await qc.invalidateQueries();
     Alert.alert('¡Entrenamiento guardado!', `Registraste ${doneCount} series.`);
     router.back();
   }
+
+  async function saveNotes(text = notes) {
+    if (!sessionId.current && !text.trim()) return;
+    try {
+      await setSessionNotes(await ensureSession(), text);
+    } catch (e) {
+      Alert.alert('No se guardaron las notas', e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  function addQuickNote(t: string) {
+    const next = notes.trim() ? `${notes.trim()}. ${t}` : t;
+    setNotes(next);
+    saveNotes(next);
+  }
+
+  /** Primera serie sin marcar de un ejercicio (la que viene). */
+  const nextIndex = (be: BlockExercise) => {
+    const list = sets[be.id] ?? [];
+    const i = list.findIndex((x) => !x.done);
+    return i === -1 ? list.length - 1 : i;
+  };
 
   if (block.isLoading || (block.data && !ready)) return <Loading />;
   if (block.error || !block.data) return <Screen><ErrorBox error={block.error ?? 'Bloque no encontrado'} onRetry={block.refetch} /></Screen>;
@@ -207,6 +244,7 @@ export default function Workout() {
   const progress = all.length ? all.filter((s) => s.done).length / all.length : 0;
 
   return (
+    <View style={{ flex: 1 }}>
     <Screen>
       <Row style={{ justifyContent: 'space-between' }}>
         <IconButton icon="chevronLeft" label="Salir (lo registrado queda guardado)" onPress={() => router.back()} />
@@ -217,7 +255,7 @@ export default function Workout() {
         <View style={{ width: `${progress * 100}%`, height: '100%', backgroundColor: colors.data }} />
       </View>
 
-      <RestTimer endsAt={restEndsAt} onChange={setRestEndsAt} />
+      <RestPicker value={restSeconds} onChange={(s) => { setRestSecondsState(s); setRestSeconds(s); }} />
       <Body size={13} color={colors.muted}>
         Las reps vienen cargadas con el objetivo. Si hiciste otra cantidad, cambiala y marcá la serie: vas a ver cuántas hiciste de más o de menos.
       </Body>
@@ -233,6 +271,9 @@ export default function Workout() {
               <View style={{ gap: 8 }}>
                 <View style={{ backgroundColor: colors.bg, borderRadius: radius.lg, padding: 12, gap: 4 }}>
                   <EquipmentPicker compact equipment={g.equipment} base={g.base} onChange={(eq, base) => changeGear(be, eq, base)} />
+                  {info.perSide ? (
+                    <Button title="¿Qué discos pongo?" icon="disc" variant="soft" size="md" style={{ marginTop: 6 }} onPress={() => setPlateFor(be.id)} />
+                  ) : null}
                 </View>
                 {prev?.length ? (
                   <Body size={13} color={colors.muted}>
@@ -283,8 +324,36 @@ export default function Workout() {
         );
       })}
 
+      <View style={{ gap: 8 }}>
+        <Field label="Notas del entrenamiento" value={notes} onChangeText={setNotes} onEndEditing={() => saveNotes()} multiline style={{ minHeight: 72 }}
+          placeholder="Cómo te sentiste, molestias, cambios de máquina…" />
+        <Row style={{ gap: 6, flexWrap: 'wrap' }}>
+          {QUICK_NOTES.map((t) => (
+            <PressableScale key={t} onPress={() => addQuickNote(t)} accessibilityLabel={`Agregar nota: ${t}`}
+              style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.block }}>
+              <Body size={13} weight="semibold">{t}</Body>
+            </PressableScale>
+          ))}
+        </Row>
+      </View>
       <Button title="Terminar entrenamiento" icon="check" variant="ink" onPress={finish} />
+      {(() => {
+        const be = block.data.block_exercises.find((x) => x.id === plateFor);
+        if (!be) return null;
+        const g = gear[be.exercise_id];
+        const idx = nextIndex(be);
+        const st = sets[be.id]?.[idx];
+        const side = parseDecimal(st?.parts ? st.parts[0].kg : st?.kg ?? '');
+        return (
+          <PlateCalculator visible base={g.base} baseWord={g.equipment === 'plate_loaded' ? 'carro' : 'barra'}
+            initialTotal={side != null ? totalFromSide(side, g.base) : null} onClose={() => setPlateFor(null)}
+            onUse={(v) => (st?.parts ? updatePart(be, idx, 0, { kg: formatKg(v) }) : update(be, idx, { kg: formatKg(v) }))} />
+        );
+      })()}
+      {restEndsAt ? <View style={{ height: 96 }} /> : null}
     </Screen>
+    <RestTimer endsAt={restEndsAt} onChange={changeRest} />
+    </View>
   );
 }
 

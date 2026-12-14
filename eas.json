@@ -7,13 +7,21 @@
     "apk": {
       "distribution": "internal",
       "environment": "production",
-      "env": { "EXPO_PUBLIC_APP_ENV": "production" },
-      "android": { "buildType": "apk" }
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "production"
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "channel": "production"
     },
     "production": {
       "environment": "production",
-      "env": { "EXPO_PUBLIC_APP_ENV": "production" },
-      "autoIncrement": true
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "production"
+      },
+      "autoIncrement": true,
+      "channel": "production"
     }
   },
   "submit": {

@@ -146,6 +146,11 @@ function SessionCard({ s, record, bodyweight, baseWord }: { s: ExerciseSession; 
         ) : null}
       </Row>
 
+      {s.notes ? (
+        <View style={{ backgroundColor: colors.bg, borderRadius: radius.md, padding: 10 }}>
+          <Body size={13} color={colors.muted}>📝 {s.notes}</Body>
+        </View>
+      ) : null}
       <View style={{ gap: 6 }}>
         {s.sets.map((x) => {
           const d = repsDiff(x.reps, x.target);
