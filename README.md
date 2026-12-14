@@ -27,7 +27,7 @@ src/components/     UI con los tokens de D3 (ui.tsx, Icon.tsx, …)
 src/lib/            supabase, api (consultas), reps (esquemas), theme (tokens claro/oscuro)
 supabase/
   migrations/       esquema + RLS + bucket de Storage
-  functions/        parse-routine (Gemini) y youtube-search (YouTube Data API)
+  functions/        parse-routine y ai-coach (Gemini), youtube-search (YouTube Data API), delete-account
 ```
 
 ## Puesta en marcha
@@ -36,11 +36,11 @@ supabase/
 
 1. **Proyecto:** en tu organización, *New project* → nombre `forja`, región *South America (São Paulo)*, guardá la contraseña de la base.
 2. **Base de datos:** *SQL Editor* → *New query* → pegá todo `supabase/migrations/20261210000000_init.sql` → *Run*. Crea tablas, RLS, el bucket `routine-files` y sus políticas.
-   Después corré, en orden y una sola vez cada uno, los demás archivos de `supabase/migrations/` (`20261211000000_set_target_reps.sql` guarda el objetivo de reps de cada serie; `20261211010000_equipment.sql` agrega el tipo de carga: barra, mancuernas, polea, máquina con discos o peso corporal; `20261214000000_set_parts.sql` guarda los tramos de las series compuestas, como un drop set 6+15 con dos pesos; `20261215000000_v12.sql` agrega el RIR por serie y las superseries).
+   Después corré, en orden y una sola vez cada uno, los demás archivos de `supabase/migrations/` (`20261211000000_set_target_reps.sql` guarda el objetivo de reps de cada serie; `20261211010000_equipment.sql` agrega el tipo de carga: barra, mancuernas, polea, máquina con discos o peso corporal; `20261214000000_set_parts.sql` guarda los tramos de las series compuestas, como un drop set 6+15 con dos pesos; `20261215000000_v12.sql` agrega el RIR por serie y las superseries; `20261216000000_v13.sql` peso, medidas, fotos de progreso y grupo muscular; `20261217000000_v20.sql` compartir rutinas y modo entrenador). Para un proyecto que ya está en producción, seguí [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
 3. **Secretos:** *Edge Functions* → *Secrets* → agregá `GEMINI_API_KEY` y `YOUTUBE_API_KEY` (opcional `GEMINI_MODEL`, por defecto `gemini-2.5-flash`).
    - Gemini: clave en [Google AI Studio](https://aistudio.google.com/apikey).
    - YouTube: [Google Cloud Console](https://console.cloud.google.com) → habilitar *YouTube Data API v3* → *Credentials* → *API key*. Cuota gratis: 10.000 unidades/día; cada búsqueda cuesta 100, por eso hay caché compartida de 30 días.
-4. **Funciones:** *Edge Functions* → *Deploy a new function* → *Via Editor*. Creá `parse-routine` y `youtube-search` pegando el `index.ts` de cada carpeta de `supabase/functions/` (cada archivo es autosuficiente). Dejá activada la verificación de JWT.
+4. **Funciones:** *Edge Functions* → *Deploy a new function* → *Via Editor*. Creá `parse-routine`, `youtube-search`, `ai-coach` y `delete-account` pegando el `index.ts` de cada carpeta de `supabase/functions/` (cada archivo es autosuficiente). Dejá activada la verificación de JWT.
 5. **Recuperar contraseña con código:** *Authentication* → *Emails* → *Templates* → *Reset password*:
    - **Subject:** `Tu código de FORJA: {{ .Token }}`
    - **Body:** pegá `supabase/templates/recovery.html` (diseño D3, con el código grande y aviso de seguridad).
