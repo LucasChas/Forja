@@ -40,7 +40,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "build:apk": "node scripts/build.mjs apk",
+    "build:play": "node scripts/build.mjs play"
   },
   "private": true
 }

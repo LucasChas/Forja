@@ -1,6 +1,7 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { Alert, LayoutAnimation, Pressable, Text, View } from 'react-native';
 import Constants from 'expo-constants';
+import { EnvBadge } from '@/components/EnvBadge';
 import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -155,6 +156,7 @@ export default function Profile() {
       <View style={{ alignItems: 'center', gap: space.sm, paddingTop: space.sm }}>
         <LogoMark size={44} bg={colors.ink} fg={colors.bg} />
         <Body size={12} color={colors.muted}>FORJA · versión {Constants.expoConfig?.version ?? '1.0.0'}</Body>
+        <EnvBadge center />
       </View>
     </Screen>
   );

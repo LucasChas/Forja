@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>FORJA · Cuenta verificada</title>
+<style>
+  :root { --bg:#E8EDF4; --card:#FFFFFF; --ink:#0B1F3A; --muted:#5B6B82; --accent:#D42A20; --ok:#1E7A46; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0A1628; --card:#12233D; --ink:#E8EEF7; --muted:#9AA9BF; --accent:#FF4D40; --ok:#4CC783; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px;
+         background:var(--bg); color:var(--ink); font:16px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif; }
+  main { width:100%; max-width:420px; background:var(--card); border-radius:28px; padding:36px 28px; text-align:center; }
+  .logo { font:700 15px/1 "Helvetica Neue",Arial,sans-serif; letter-spacing:6px; color:var(--muted); margin-bottom:28px; }
+  .icon { width:72px; height:72px; border-radius:50%; margin:0 auto 20px; display:grid; place-items:center; background:var(--ok); }
+  .icon.err { background:var(--accent); }
+  .icon svg { width:36px; height:36px; stroke:#fff; stroke-width:3; fill:none; stroke-linecap:round; stroke-linejoin:round; }
+  h1 { font-size:26px; line-height:1.2; margin:0 0 10px; text-transform:uppercase; letter-spacing:.5px; }
+  p { margin:0 0 8px; color:var(--muted); }
+  a.btn { display:inline-block; margin-top:22px; padding:15px 28px; border-radius:999px; background:var(--accent);
+          color:#fff; text-decoration:none; font-weight:700; letter-spacing:1px; text-transform:uppercase; font-size:15px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">FORJA</div>
+  <div class="icon" id="icon"><svg viewBox="0 0 24 24"><path id="mark" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+  <h1 id="title">Tu cuenta está verificada</h1>
+  <p id="text">Ya podés volver a la app e iniciar sesión con tu email y contraseña.</p>
+  <p id="hint" hidden>Abrí FORJA en tu teléfono para entrar.</p>
+  <a class="btn" id="open" href="forja://sign-in" hidden>Abrir FORJA</a>
+</main>
+<script>
+  // Supabase redirige acá después de verificar el link del mail. El resultado viene en el
+  // fragmento (#...) o en la query (?...). No usamos los tokens: solo leemos si salió bien.
+  var params = new URLSearchParams((location.hash || '').replace(/^#/, '') + '&' + (location.search || '').replace(/^\?/, ''));
+  history.replaceState(null, '', location.pathname); // no dejar tokens en la barra ni en el historial
+
+  var $ = function (id) { return document.getElementById(id); };
+  var code = params.get('error_code') || params.get('error');
+  if (code) {
+    $('icon').classList.add('err');
+    $('mark').setAttribute('d', 'M7 7l10 10M17 7L7 17');
+    $('title').textContent = code === 'otp_expired' ? 'El enlace venció' : 'No pudimos verificar';
+    $('text').textContent = code === 'otp_expired'
+      ? 'Los enlaces duran poco y se usan una sola vez. Abrí la app y tocá “Reenviar código”. Si ya confirmaste antes, iniciá sesión directamente.'
+      : 'Abrí la app e ingresá el código de 6 dígitos que te llegó en el mismo mail, o pedí uno nuevo.';
+  } else if (params.get('type') === 'email_change') {
+    $('title').textContent = 'Email actualizado';
+    $('text').textContent = 'Desde ahora entrás a FORJA con tu email nuevo.';
+  }
+
+  var mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  $(mobile ? 'open' : 'hint').hidden = false;
+</script>
+</body>
+</html>

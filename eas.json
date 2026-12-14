@@ -4,15 +4,15 @@
     "appVersionSource": "remote"
   },
   "build": {
-    "preview": {
+    "apk": {
       "distribution": "internal",
-      "environment": "preview",
-      "android": {
-        "buildType": "apk"
-      }
+      "environment": "production",
+      "env": { "EXPO_PUBLIC_APP_ENV": "production" },
+      "android": { "buildType": "apk" }
     },
     "production": {
       "environment": "production",
+      "env": { "EXPO_PUBLIC_APP_ENV": "production" },
       "autoIncrement": true
     }
   },

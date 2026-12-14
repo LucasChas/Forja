@@ -74,6 +74,7 @@ npx expo-doctor      # chequeo de dependencias y configuración
 
 - Generar el APK para Android: [docs/BUILD.md](docs/BUILD.md)
 - Plan de próximas versiones: [docs/ROADMAP.md](docs/ROADMAP.md)
+- Desarrollo (Supabase local) vs producción: [docs/ENTORNOS.md](docs/ENTORNOS.md)
 - Ramas: se trabaja en `Develop`; `main` es la rama productiva de la que salen los builds.
 
 ## Seguridad

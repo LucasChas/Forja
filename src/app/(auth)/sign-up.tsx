@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { Body, Button, Card, Display, Field, IconButton, Screen } from '@/components/ui';
 import { useTheme } from '@/providers/ThemeProvider';
@@ -14,9 +14,12 @@ export default function SignUp() {
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [sentTo, setSentTo] = useState<string | null>(null);
+  // Si viene desde "Iniciar sesión" con una cuenta sin confirmar, arranca en el paso del código.
+  const params = useLocalSearchParams<{ confirm?: string }>();
+  const [sentTo, setSentTo] = useState<string | null>(params.confirm ?? null);
   const [code, setCode] = useState('');
-  const [info, setInfo] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(params.confirm ? 'Tu cuenta todavía no está confirmada: te enviamos un código nuevo.' : null);
+  const [exists, setExists] = useState(false);
 
   async function verify() {
     setError(null);
@@ -38,6 +41,7 @@ export default function SignUp() {
 
   async function submit() {
     setError(null);
+    setExists(false);
     if (!email.trim()) return setError('Ingresá tu email.');
     if (password.length < 8) return setError('La contraseña debe tener al menos 8 caracteres.');
     if (password !== confirm) return setError('Las contraseñas no coinciden.');
@@ -46,9 +50,21 @@ export default function SignUp() {
       email: email.trim(), password, options: { data: { display_name: name.trim() || undefined } },
     });
     setLoading(false);
-    if (error) return setError(authErrorMessage(error));
-    // Si el proyecto exige confirmar el email, no hay sesión todavía.
-    if (!data.session) setSentTo(email.trim());
+    if (error) {
+      if (error.code === 'user_already_exists') setExists(true);
+      return setError(authErrorMessage(error));
+    }
+    // Con confirmación por email activa, Supabase no devuelve error si el email ya está
+    // registrado y confirmado (para no revelar cuentas): manda un usuario sin identidades.
+    if (data.user && data.user.identities?.length === 0) {
+      setExists(true);
+      return setError('Ya existe una cuenta con este email. Iniciá sesión o recuperá tu contraseña.');
+    }
+    if (data.session) return; // sin confirmación: ya entró
+    // Si la cuenta existía sin confirmar, Supabase reenvía el código a ese usuario.
+    const created = data.user?.created_at ? Date.parse(data.user.created_at) : Date.now();
+    if (Date.now() - created > 60_000) setInfo('Este email ya estaba registrado pero sin confirmar: te reenviamos el código.');
+    setSentTo(email.trim());
   }
 
   if (sentTo) {
@@ -76,10 +92,16 @@ export default function SignUp() {
         <IconButton icon="chevronLeft" label="Volver" onPress={() => router.back()} />
         <Display size={40}>Crear cuenta</Display>
         <Field label="Nombre" value={name} onChangeText={setName} autoComplete="name" textContentType="name" />
-        <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" />
+        <Field label="Email" value={email} onChangeText={(t) => { setEmail(t); setExists(false); }} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" />
         <Field label="Contraseña" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" hint="Mínimo 8 caracteres." />
         <Field label="Repetir contraseña" value={confirm} onChangeText={setConfirm} secureTextEntry autoComplete="new-password" error={error} onSubmitEditing={submit} />
         <Button title="Crear cuenta" onPress={submit} loading={loading} />
+        {exists && (
+          <>
+            <Button title="Iniciar sesión" variant="soft" size="md" onPress={() => router.replace('/sign-in')} />
+            <Button title="Olvidé mi contraseña" variant="ghost" size="md" onPress={() => router.replace('/forgot-password')} />
+          </>
+        )}
       </Screen>
     </KeyboardAvoidingView>
   );
