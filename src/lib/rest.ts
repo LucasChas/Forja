@@ -30,6 +30,7 @@ function prepare() {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync(CHANNEL, {
         name: 'Fin del descanso',
+        // eslint-disable-next-line import/namespace -- el enum existe; el plugin no lo ve en el re-export
         importance: Notifications.AndroidImportance.HIGH,
         vibrationPattern: [0, 400, 200, 400],
         sound: 'default',

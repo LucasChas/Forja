@@ -29,6 +29,8 @@ type PartState = { reps: string; kg: string };
 type SetState = { reps: string; kg: string; done: boolean; parts?: PartState[] };
 type Gear = { equipment: Equipment; base: number };
 
+const restDeadline = (seconds: number) => Date.now() + seconds * 1000;
+
 const QUICK_NOTES = ['Me sentí fuerte', 'Dormí mal', 'Con molestias', 'Poco tiempo', 'Máquina ocupada'];
 
 /** Tramos objetivo de cada serie según el esquema ("10-8-6+15-6+15" → [[10],[8],[6,15],[6,15]]). */
@@ -203,7 +205,7 @@ export default function Workout() {
     const done = !cur.done;
     Haptics.impactAsync(done ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
     update(be, index, { done }, true);
-    if (done) changeRest(Date.now() + restSeconds * 1000);
+    if (done) changeRest(restDeadline(restSeconds));
   }
 
   async function finish() {

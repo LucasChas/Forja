@@ -15,9 +15,10 @@ export function RestTimer({ endsAt, onChange }: { endsAt: number | null; onChang
 
   useEffect(() => {
     if (!endsAt) return;
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
+    const tick = () => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const t = setInterval(tick, 250);
+    return () => { clearTimeout(first); clearInterval(t); };
   }, [endsAt]);
 
   const left = endsAt ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : 0;
