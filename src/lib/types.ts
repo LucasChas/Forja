@@ -65,9 +65,14 @@ export type SetLog = {
   /** Discos de un lado y peso base, en las series con barra o máquina con discos. weight_kg es el total. */
   side_kg?: number | null;
   base_kg?: number | null;
+  /** Tramos de una serie compuesta (drop set / rest-pause). reps = suma, weight_kg = el tramo más pesado. */
+  parts?: SetPart[] | null;
   done: boolean;
   created_at: string;
 };
+
+/** Un tramo de una serie compuesta. kg es el total; side el peso por lado si es con barra o discos. */
+export type SetPart = { reps: number | null; kg: number | null; side?: number | null; target?: number | null };
 
 export type YoutubeVideo = { videoId: string; title: string; channel: string; thumbnail: string };
 
@@ -82,6 +87,8 @@ export type DraftExercise = {
   confidence?: number;
   /** Tipo de carga que sugirió la IA. */
   equipment?: import('./equipment').Equipment;
+  /** Duda de la IA para que el usuario confirme (series compuestas, esquemas ambiguos). */
+  question?: string;
 };
 export type DraftBlock = { key: string; kind: BlockKind; name: string; exercises: DraftExercise[] };
 export type DraftRoutine = { name: string; blocks: DraftBlock[] };

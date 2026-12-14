@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { autoAssignVideo, getBlockExercise, saveBlockExercise, setExerciseEquipment } from '@/lib/api';
 import { EQUIPMENT, baseOf, equipmentOf, inferEquipment, type Equipment } from '@/lib/equipment';
 import { EquipmentPicker } from '@/components/EquipmentPicker';
-import { parseScheme, formatReps } from '@/lib/reps';
+import { parseScheme, formatParts, hasCompound } from '@/lib/reps';
 import { Body, Button, Card, Display, Field, IconButton, Label, Loading, Row, Screen } from '@/components/ui';
 import { openVideo } from '@/components/ExerciseCard';
 import type { BlockExercise } from '@/lib/types';
@@ -81,8 +81,13 @@ function ExerciseForm({ id, blockId, position, existing }: {
         <Label>Vista previa</Label>
         <Body weight="semibold">
           {parsed.valid && parsed.reps.length > 0
-            ? `${parsed.reps.length} series: ${formatReps(parsed.reps)}${parsed.reps.includes(0) ? ' (L = libre)' : ''}`
+            ? `${parsed.reps.length} series: ${formatParts(parsed.parts)}${parsed.reps.includes(0) ? ' (L = libre)' : ''}`
             : 'Escribí un esquema, por ejemplo 12-10-8-8, 4x10 o 4x12-10.'}
+        </Body>
+        <Body size={13} color={colors.muted}>
+          {parsed.valid && hasCompound(parsed.parts)
+            ? 'Las series con “+” son compuestas (drop set o rest-pause): en el entrenamiento anotás reps y peso de cada tramo.'
+            : 'Para una serie con dos pesos (drop set) usá “+”: 10-8-6+15-6+15.'}
         </Body>
       </Card>
       <Card>

@@ -10,6 +10,7 @@ import { EQUIPMENT, baseOf, equipmentOf, sideFromTotal, totalFromSide, type Equi
 import { EquipmentPicker } from '@/components/EquipmentPicker';
 import { formatKg, formatSet, parseDecimal } from '@/lib/text';
 import { repsDiff } from '@/lib/stats';
+import { parseScheme } from '@/lib/reps';
 import { Body, Button, Display, ErrorBox, IconButton, Label, Loading, PressableScale, Row, Screen } from '@/components/ui';
 import { ExerciseCard } from '@/components/ExerciseCard';
 import { RestTimer } from '@/components/RestTimer';
@@ -17,13 +18,25 @@ import { Icon } from '@/components/Icon';
 import { DiffPill } from '@/components/DiffPill';
 import { useTheme } from '@/providers/ThemeProvider';
 import { fonts, radius } from '@/lib/theme';
-import type { BlockExercise, SetLog } from '@/lib/types';
+import type { BlockExercise, SetLog, SetPart } from '@/lib/types';
 
-/** kg es lo que se escribe: el peso por lado con barra o discos, o el peso directo en los demás casos. */
-type SetState = { reps: string; kg: string; done: boolean };
+/** kg es lo que se escribe: el peso por lado con barra o discos, o el peso directo en los demás casos.
+ *  parts: tramos de una serie compuesta (drop set / rest-pause), cada uno con sus reps y su peso. */
+type PartState = { reps: string; kg: string };
+type SetState = { reps: string; kg: string; done: boolean; parts?: PartState[] };
 type Gear = { equipment: Equipment; base: number };
 const REST_SECONDS = 90;
 const restDeadline = () => Date.now() + REST_SECONDS * 1000;
+
+/** Tramos objetivo de cada serie según el esquema ("10-8-6+15-6+15" → [[10],[8],[6,15],[6,15]]). */
+function targetParts(be: BlockExercise): (number[] | null)[] {
+  const parsed = parseScheme(be.scheme, be.reps.length);
+  const ok = parsed.valid && parsed.parts.length === be.reps.length;
+  return be.reps.map((_, i) => (ok && parsed.parts[i].length > 1 ? parsed.parts[i] : null));
+}
+
+/** Reps hechas en una serie (suma de los tramos si es compuesta). */
+const repsOf = (s: SetState) => (s.parts ? s.parts.reduce((a, p) => a + (Number(p.reps) || 0), 0) : Number(s.reps) || 0);
 
 export default function Workout() {
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
@@ -55,15 +68,23 @@ export default function Workout() {
         const eq = equipmentOf(be.exercise, block.data.kind);
         const base = baseOf(be.exercise, block.data.kind);
         g[be.exercise_id] = { equipment: eq, base };
+        const tp = targetParts(be);
         init[be.id] = be.reps.map((target, i) => {
           const saved = current.find((s) => s.block_exercise_id === be.id && s.set_number === i + 1);
           const last = (prev as Record<string, SetLog[]>)[be.exercise_id]?.[i] ?? (prev as Record<string, SetLog[]>)[be.exercise_id]?.at(-1);
           const from = saved?.weight_kg != null ? saved : last?.weight_kg != null ? last : null;
-          return {
-            reps: String(saved?.reps ?? (target || '')),
-            kg: from ? formatKg(inputFromLog(from, eq, base)) : '',
-            done: saved?.done ?? false,
-          };
+          const kg = from ? formatKg(inputFromLog(from, eq, base)) : '';
+          const state: SetState = { reps: String(saved?.reps ?? (target || '')), kg, done: saved?.done ?? false };
+          const segs = tp[i];
+          if (segs) {
+            // Pesos de cada tramo: lo guardado en esta sesión, si no lo de la última vez; el 1er tramo cae al peso de la serie.
+            const src = saved?.parts ?? (last?.parts && last.parts.length === segs.length ? last.parts : null);
+            state.parts = segs.map((t, j) => ({
+              reps: String(src?.[j]?.reps ?? saved?.parts?.[j]?.reps ?? t),
+              kg: src?.[j] ? formatKg(partInput(src[j], eq, base)) : j === 0 ? kg : '',
+            }));
+          }
+          return state;
         });
       }
       setGear(g);
@@ -84,13 +105,32 @@ export default function Workout() {
     try {
       const sid = await ensureSession();
       const { equipment, base } = gear[be.exercise_id] ?? { equipment: equipmentOf(be.exercise, block.data!.kind), base: baseOf(be.exercise, block.data!.kind) };
-      const value = equipment === 'bodyweight' ? null : parseDecimal(next.kg);
       const perSide = EQUIPMENT[equipment].perSide;
+      const read = (kg: string) => {
+        const value = equipment === 'bodyweight' ? null : parseDecimal(kg);
+        return { total: perSide ? totalFromSide(value, base) : value, side: perSide ? value : null };
+      };
+      if (next.parts) {
+        const segs = targetParts(be)[index] ?? [];
+        const parts: SetPart[] = next.parts.map((p, j) => {
+          const w = read(p.kg);
+          return { reps: Number(p.reps) || null, kg: w.total, side: w.side, target: segs[j] ?? null };
+        });
+        // La fila guarda el total de reps y el tramo más pesado: el progreso y los récords siguen funcionando.
+        const heaviest = parts.reduce((a, p) => ((p.kg ?? -1) > (a.kg ?? -1) ? p : a), parts[0]);
+        await upsertSet({
+          sessionId: sid, blockExerciseId: be.id, exerciseId: be.exercise_id, setNumber: index + 1,
+          reps: repsOf(next) || null, targetReps: be.reps[index] || null,
+          weightKg: heaviest?.kg ?? null, sideKg: heaviest?.side ?? null, baseKg: perSide ? base : null,
+          parts, done: next.done,
+        });
+        return;
+      }
+      const w = read(next.kg);
       await upsertSet({
         sessionId: sid, blockExerciseId: be.id, exerciseId: be.exercise_id, setNumber: index + 1,
         reps: Number(next.reps) || null, targetReps: be.reps[index] || null,
-        weightKg: perSide ? totalFromSide(value, base) : value,
-        sideKg: perSide ? value : null, baseKg: perSide ? base : null,
+        weightKg: w.total, sideKg: w.side, baseKg: perSide ? base : null,
         done: next.done,
       });
     } catch (e) {
@@ -103,6 +143,14 @@ export default function Workout() {
     list[index] = { ...list[index], ...patch };
     setSets((all) => ({ ...all, [be.id]: list }));
     if (save) persist(be, index, list[index]);
+  }
+
+  function updatePart(be: BlockExercise, index: number, part: number, patch: Partial<PartState>) {
+    const list = [...(sets[be.id] ?? [])];
+    const cur = list[index];
+    const parts = (cur.parts ?? []).map((p, j) => (j === part ? { ...p, ...patch } : p));
+    list[index] = { ...cur, parts };
+    setSets((all) => ({ ...all, [be.id]: list }));
   }
 
   /** Cambia el tipo de carga: convierte lo escrito para que el total no cambie y lo guarda en el ejercicio. */
@@ -119,7 +167,9 @@ export default function Workout() {
       setSets((all) => {
         const out = { ...all };
         for (const item of block.data!.block_exercises.filter((x) => x.exercise_id === be.exercise_id)) {
-          out[item.id] = (all[item.id] ?? []).map((st) => ({ ...st, kg: convert(st.kg) }));
+          out[item.id] = (all[item.id] ?? []).map((st) => ({
+            ...st, kg: convert(st.kg), parts: st.parts?.map((p) => ({ ...p, kg: convert(p.kg) })),
+          }));
         }
         return out;
       });
@@ -186,7 +236,9 @@ export default function Workout() {
                 </View>
                 {prev?.length ? (
                   <Body size={13} color={colors.muted}>
-                    Anterior: {prev.map((p) => (info.perSide && p.weight_kg != null
+                    Anterior: {prev.map((p) => (p.parts && p.parts.length > 1
+                      ? p.parts.map((x) => formatSet(x.kg, x.reps)).join(' + ')
+                      : info.perSide && p.weight_kg != null
                       ? `${formatKg(inputFromLog(p, g.equipment, g.base))}/lado × ${p.reps ?? '–'}`
                       : formatSet(p.weight_kg == null ? null : Number(p.weight_kg), p.reps))).join(' · ')}
                   </Body>
@@ -198,12 +250,32 @@ export default function Workout() {
                   {noWeight ? null : <Label style={{ flex: info.perSide ? 1.3 : 1 }}>{info.column}</Label>}
                   <View style={{ width: 44 }} />
                 </Row>
-                {(sets[be.id] ?? []).map((s, idx) => (
-                  <SetRow key={idx} n={idx + 1} state={s} target={be.reps[idx] || null}
-                    total={info.perSide ? totalFromSide(parseDecimal(s.kg), g.base) : null} noWeight={noWeight}
-                    onReps={(reps) => update(be, idx, { reps })} onKg={(kg) => update(be, idx, { kg })}
-                    onCommit={() => s.done && persist(be, idx, s)} onToggle={() => toggleDone(be, idx)} />
-                ))}
+                {(sets[be.id] ?? []).map((s, idx) => {
+                  const segs = targetParts(be)[idx];
+                  if (!s.parts || !segs) {
+                    return (
+                      <SetRow key={idx} n={idx + 1} state={s} target={be.reps[idx] || null}
+                        total={info.perSide ? totalFromSide(parseDecimal(s.kg), g.base) : null} noWeight={noWeight}
+                        onReps={(reps) => update(be, idx, { reps })} onKg={(kg) => update(be, idx, { kg })}
+                        onCommit={() => s.done && persist(be, idx, s)} onToggle={() => toggleDone(be, idx)} />
+                    );
+                  }
+                  // Serie compuesta: un renglón por tramo, un solo tilde para toda la serie.
+                  return (
+                    <View key={idx} style={{ gap: 4, borderRadius: radius.md, borderWidth: 2, borderColor: s.done ? colors.ink : colors.block, padding: 2 }}>
+                      {s.parts.map((p, j) => (
+                        <SetRow key={j} n={idx + 1} label={j === 0 ? `S${idx + 1}` : `+${j}`} check={j === 0}
+                          state={{ reps: p.reps, kg: p.kg, done: s.done }} target={segs[j] ?? null}
+                          total={info.perSide ? totalFromSide(parseDecimal(p.kg), g.base) : null} noWeight={noWeight}
+                          onReps={(reps) => updatePart(be, idx, j, { reps })} onKg={(kg) => updatePart(be, idx, j, { kg })}
+                          onCommit={() => s.done && persist(be, idx, s)} onToggle={() => toggleDone(be, idx)} />
+                      ))}
+                      <Body size={12} color={colors.muted} style={{ paddingHorizontal: 8, paddingBottom: 4 }}>
+                        {segs.length} tramos sin descanso{noWeight ? '' : ': anotá el peso de cada uno (en un drop set, el segundo va más liviano)'}.
+                      </Body>
+                    </View>
+                  );
+                })}
                 <ExerciseSummary item={be} sets={sets[be.id] ?? []} />
               </View>
             }
@@ -221,7 +293,7 @@ function ExerciseSummary({ item, sets }: { item: BlockExercise; sets: SetState[]
   const { colors } = useTheme();
   const done = sets.map((s, i) => ({ s, target: item.reps[i] || null })).filter((x) => x.s.done);
   if (done.length === 0 || done.some((x) => x.target == null)) return null;
-  const reps = done.reduce((a, x) => a + (Number(x.s.reps) || 0), 0);
+  const reps = done.reduce((a, x) => a + repsOf(x.s), 0);
   const target = done.reduce((a, x) => a + (x.target ?? 0), 0);
   const diff = reps - target;
   const color = diff > 0 ? colors.data : diff < 0 ? colors.danger : colors.muted;
@@ -237,6 +309,13 @@ function ExerciseSummary({ item, sets }: { item: BlockExercise; sets: SetState[]
   );
 }
 
+/** Lo que se muestra en el campo de peso de un tramo guardado. */
+function partInput(p: SetPart, equipment: Equipment, base: number) {
+  if (!EQUIPMENT[equipment].perSide) return p.kg;
+  if (p.side != null) return Number(p.side);
+  return sideFromTotal(p.kg, base);
+}
+
 /** Lo que se muestra en el campo de peso a partir de una serie guardada. */
 function inputFromLog(log: SetLog, equipment: Equipment, base: number) {
   const total = log.weight_kg == null ? null : Number(log.weight_kg);
@@ -245,8 +324,9 @@ function inputFromLog(log: SetLog, equipment: Equipment, base: number) {
   return sideFromTotal(total, log.base_kg != null ? Number(log.base_kg) : base);
 }
 
-function SetRow({ n, state, target, total, noWeight, onReps, onKg, onToggle, onCommit }: {
-  n: number; state: SetState; target: number | null; total: number | null; noWeight: boolean; onReps: (v: string) => void; onKg: (v: string) => void; onToggle: () => void; onCommit: () => void;
+function SetRow({ n, label, check = true, state, target, total, noWeight, onReps, onKg, onToggle, onCommit }: {
+  n: number; label?: string; check?: boolean; state: SetState; target: number | null; total: number | null; noWeight: boolean;
+  onReps: (v: string) => void; onKg: (v: string) => void; onToggle: () => void; onCommit: () => void;
 }) {
   const { colors } = useTheme();
   const fg = state.done ? colors.bg : colors.ink;
@@ -257,7 +337,7 @@ function SetRow({ n, state, target, total, noWeight, onReps, onKg, onToggle, onC
   } as const;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 4, borderRadius: radius.md, backgroundColor: state.done ? colors.ink : colors.bg }}>
-      <Body weight="bold" color={fg} style={{ width: 32, textAlign: 'center' }}>S{n}</Body>
+      <Body weight="bold" color={fg} style={{ width: 32, textAlign: 'center' }}>{label ?? `S${n}`}</Body>
       <View style={{ width: 30 }} accessible accessibilityLabel={target ? `Objetivo ${target} repeticiones` : 'Sin objetivo'}>
         <Body weight="semibold" color={state.done ? colors.bg : colors.muted} style={{ textAlign: 'center' }}>{target ?? '–'}</Body>
       </View>
@@ -273,18 +353,18 @@ function SetRow({ n, state, target, total, noWeight, onReps, onKg, onToggle, onC
       {noWeight ? null : <View style={{ flex: total != null ? 1.3 : 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
         <TextInput value={state.kg} onChangeText={onKg} onEndEditing={onCommit} keyboardType="decimal-pad"
           accessibilityLabel={total != null ? `Kilos por lado serie ${n}, total ${formatKg(total)}` : `Kilos serie ${n}`}
-          style={[input, total != null && { paddingRight: 58 }]} placeholderTextColor={colors.muted} placeholder="—" />
+          style={[input, total != null && { paddingRight: 44, paddingHorizontal: 10 }]} placeholderTextColor={colors.muted} placeholder="—" />
         {total != null ? (
-          <View style={{ position: 'absolute', right: 8, alignItems: 'flex-end' }} pointerEvents="none">
+          <View style={{ position: 'absolute', right: 6, alignItems: 'flex-end' }} pointerEvents="none">
             <Body size={10} weight="semibold" color={state.done ? colors.bg : colors.muted} style={{ lineHeight: 12 }}>total</Body>
             <Body size={13} weight="bold" color={state.done ? colors.bg : colors.muted} style={{ lineHeight: 15 }}>{formatKg(total)}</Body>
           </View>
         ) : null}
       </View>}
-      <PressableScale accessibilityRole="checkbox" accessibilityState={{ checked: state.done }} accessibilityLabel={`Serie ${n} hecha`} onPress={onToggle}
+      {check ? <PressableScale accessibilityRole="checkbox" accessibilityState={{ checked: state.done }} accessibilityLabel={`Serie ${n} hecha`} onPress={onToggle}
         style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: state.done ? colors.accent : colors.block }}>
         <Icon name="check" color={state.done ? colors.onAccent : colors.muted} strokeWidth={2.5} />
-      </PressableScale>
+      </PressableScale> : <View style={{ width: 44 }} />}
     </View>
   );
 }

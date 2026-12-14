@@ -3,11 +3,11 @@ import { supabase, unwrap } from './supabase';
 import { parseScheme } from './reps';
 import { normalizeName, decodeEntities } from './text';
 import {
-  isBodyweight, mainMetric, records, streak, summarize, weeks,
+  isBodyweight, mainMetric, records, segmentsOf, streak, summarize, weeks,
   type ExerciseSession, type LogRow, type Metric, type PersonalRecord, type SessionRow, type Week,
 } from './stats';
 import type {
-  Block, BlockKind, DraftRoutine, Exercise, Profile, Routine, RoutineWithBlocks, SetLog, YoutubeVideo,
+  Block, BlockKind, DraftRoutine, Exercise, Profile, Routine, RoutineWithBlocks, SetLog, SetPart, YoutubeVideo,
 } from './types';
 
 const ROUTINE_SELECT =
@@ -171,18 +171,23 @@ export async function uploadAndParse(file: { uri: string; name: string; mimeType
   const job: { id: string } = unwrap(
     await supabase.from('import_jobs').insert({ file_path: path, mime_type: file.mimeType }).select('id').single(),
   );
-  const { data, error } = await supabase.functions.invoke('parse-routine', { body: { job_id: job.id } });
+  return { jobId: job.id, result: await parseJob(job.id) };
+}
+
+/** Lee (o vuelve a leer) un archivo ya subido. instructions: aclaraciones del usuario para la IA. */
+export async function parseJob(jobId: string, instructions?: string): Promise<AiRoutine> {
+  const { data, error } = await supabase.functions.invoke('parse-routine', { body: { job_id: jobId, instructions } });
   if (error) {
     let detail = error.message;
     try { detail = (await (error as any).context?.json())?.error ?? detail; } catch {}
     throw new Error(detail);
   }
-  return { jobId: job.id, result: data.result as AiRoutine };
+  return data.result as AiRoutine;
 }
 
 export type AiRoutine = {
   name: string;
-  blocks: { kind: BlockKind; name: string; exercises: { name: string; original?: string; sets: number; scheme: string; notes?: string; confidence?: number; equipment?: import('./equipment').Equipment }[] }[];
+  blocks: { kind: BlockKind; name: string; exercises: { name: string; original?: string; sets: number; scheme: string; notes?: string; confidence?: number; equipment?: import('./equipment').Equipment; question?: string }[] }[];
 };
 
 /** Guarda la rutina revisada y busca videos en segundo plano. */
@@ -219,23 +224,24 @@ export async function finishSession(id: string) {
 export async function upsertSet(input: {
   sessionId: string; blockExerciseId: string; exerciseId: string; setNumber: number;
   reps: number | null; targetReps: number | null; weightKg: number | null; done: boolean;
-  sideKg?: number | null; baseKg?: number | null;
+  sideKg?: number | null; baseKg?: number | null; parts?: SetPart[] | null;
 }) {
   const row: Record<string, unknown> = {
     session_id: input.sessionId, block_exercise_id: input.blockExerciseId, exercise_id: input.exerciseId,
     set_number: input.setNumber, reps: input.reps, weight_kg: input.weightKg, done: input.done,
     target_reps: input.targetReps, side_kg: input.sideKg ?? null, base_kg: input.baseKg ?? null,
+    parts: input.parts ?? null,
   };
   const opts = { onConflict: 'session_id,block_exercise_id,set_number' };
   // Si todavía no se aplicaron las migraciones nuevas, se guarda igual sin esas columnas.
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt <= OPTIONAL_SET_COLUMNS.length; attempt++) {
     const res = await supabase.from('set_logs').upsert(row, opts);
     const missing = res.error ? OPTIONAL_SET_COLUMNS.find((c) => c in row && res.error!.message.includes(c)) : undefined;
     if (!missing) return unwrap(res);
     delete row[missing];
   }
 }
-const OPTIONAL_SET_COLUMNS = ['target_reps', 'side_kg', 'base_kg'];
+const OPTIONAL_SET_COLUMNS = ['target_reps', 'side_kg', 'base_kg', 'parts'];
 
 /** Guarda cómo se carga el ejercicio (barra, mancuernas…) y el peso de la barra o del carro. */
 export async function setExerciseEquipment(exerciseId: string, equipment: import('./equipment').Equipment, barWeightKg: number | null) {
@@ -332,7 +338,7 @@ export async function progressOverview(): Promise<ProgressOverview> {
   const volumeBySession = new Map<string, number>();
   for (const l of logs) {
     (byExercise.get(l.exercise_id) ?? byExercise.set(l.exercise_id, []).get(l.exercise_id)!).push(l);
-    volumeBySession.set(l.session_id, (volumeBySession.get(l.session_id) ?? 0) + Number(l.weight_kg ?? 0) * (l.reps ?? 0));
+    volumeBySession.set(l.session_id, (volumeBySession.get(l.session_id) ?? 0) + segmentsOf(l).reduce((a, x) => a + x.kg * x.reps, 0));
   }
 
   const overview = new Map<string, ExerciseOverview>();

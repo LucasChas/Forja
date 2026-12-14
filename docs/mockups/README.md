@@ -13,6 +13,9 @@ faltaron o sobraron reps respecto del objetivo.
 | Entrenamiento en curso | ![](04-entrenamiento-light.jpg) | ![](04-entrenamiento-dark.jpg) |
 | Entrenamiento con barra (por lado + barra) | ![](09-entrenamiento-barra-light.jpg) | ![](09-entrenamiento-barra-dark.jpg) |
 | Entrenamiento sin peso (abdominales) | ![](10-entrenamiento-abdominales-light.jpg) | ![](10-entrenamiento-abdominales-dark.jpg) |
+| Serie compuesta en el entrenamiento (6 + 15 con dos pesos) | ![](11-entrenamiento-compuesta-light.jpg) | ![](11-entrenamiento-compuesta-dark.jpg) |
+| Historial con series compuestas | ![](12-progreso-compuesta-light.jpg) | ![](12-progreso-compuesta-dark.jpg) |
+| La IA pregunta cómo leer una serie | ![](13-revision-ia-light.jpg) | ![](13-revision-ia-dark.jpg) |
 | Progreso | ![](05-progreso-light.jpg) | ![](05-progreso-dark.jpg) |
 | Press de banca | ![](06-progreso-press-banca-light.jpg) | ![](06-progreso-press-banca-dark.jpg) |
 | Dominadas (sin peso) | ![](07-progreso-dominadas-light.jpg) | ![](07-progreso-dominadas-dark.jpg) |

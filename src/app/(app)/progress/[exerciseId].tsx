@@ -153,8 +153,15 @@ function SessionCard({ s, record, bodyweight, baseWord }: { s: ExerciseSession; 
             <Row key={x.n} style={{ gap: 10 }}>
               <Body size={13} weight="bold" color={colors.muted} style={{ width: 24 }}>S{x.n}</Body>
               <View style={{ flex: 1 }}>
-                <Body weight="semibold">{formatSet(x.kg, x.reps)}</Body>
-                {x.side != null ? (
+                {x.parts ? (
+                  <>
+                    <Body weight="semibold">{x.parts.map((p) => formatSet(p.kg, p.reps)).join('  +  ')}</Body>
+                    <Body size={12} color={colors.muted}>
+                      Serie compuesta · {x.reps} reps{x.parts.some((p) => p.side != null) ? ` · ${x.parts.map((p) => formatKg(p.side ?? 0)).join(' + ')} por lado` : ''}
+                    </Body>
+                  </>
+                ) : <Body weight="semibold">{formatSet(x.kg, x.reps)}</Body>}
+                {!x.parts && x.side != null ? (
                   <Body size={12} color={colors.muted}>{formatKg(x.side)} por lado{x.base ? ` + ${formatKg(x.base)} de ${baseWord}` : ''}</Body>
                 ) : null}
               </View>

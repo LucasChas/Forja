@@ -47,13 +47,15 @@ Leé TODO el documento, incluidas las anotaciones a mano, y devolvé SOLO JSON c
     - "scheme": repeticiones por serie separadas con guiones, una por serie:
         · "12 9 6 4" (separadas por espacios) → "12-9-6-4".
         · Un solo número con 4 series ("12") → "4x12".
-        · Drop set o rest-pause dentro de una serie: mantené el "+" ("6+15"); "(6+15)X2" significa dos series así: "10 8 (6+15)X2" → "10-8-6+15-6+15".
+        · Serie compuesta (drop set o rest-pause: varios tramos SIN descanso, cada uno con su peso) → unir los tramos con "+" ("6+15"). "(6+15)X2" son dos series así: "10 8 (6+15)X2" → "10-8-6+15-6+15".
         · "10+10+10" en todas las series → "3x10+10+10".
+        · Un "+" separa tramos de UNA serie; un "-" separa series distintas. Nunca sumes los tramos.
         · "4x40 total" → "4x40" y aclarar en notes.
         · Ejercicios por tiempo: "3x30s".
     - "notes": todo lo demás que indique el entrenador para ese ejercicio: columnas de observación o cadencia, ángulos ("30°"), "horizontal", "últimas 2 drop set", "última rest pause", descansos, "total", etc. Explicá brevemente los drop sets o rest-pause. "" si no hay nada.
     - "equipment": cómo se carga: "barbell" (barra libre o Smith), "dumbbell" (mancuernas o kettlebell), "machine" (polea, cable o máquina de placas), "plate_loaded" (máquina con discos: prensa, hack, pendular, remo hammer), "bodyweight" (peso corporal, TRX, abdominales). Si el nombre no lo dice, elegí el más habitual.
     - "confidence": 0 a 1, qué tan seguro estás de esta lectura.
+    - "question": si el esquema tiene series compuestas ("+") o algo que se pueda interpretar de más de una forma, una pregunta corta en español para que el usuario confirme, nombrando las series. Ej.: "En las series 3 y 4 dice (6+15): ¿son 6 reps pesadas y, sin descanso, 15 reps con menos peso en la misma serie?". También si una nota dice "drop set" o "rest pause" sin indicar las reps de cada tramo. "" si no hay dudas.
 - Las anotaciones a mano fuera de las tablas (ej. "Rusos 3x12", "Oblicuos 4x40 total", "Cortos 6x20") suelen ser abdominales o core: ponelas en un bloque "warmup" llamado "Abdominales" al final, salvo que el documento diga otra cosa.
 - Ignorá filas vacías, encabezados de columnas, el nombre del alumno y códigos sueltos (ej. "P15").
 No inventes ejercicios. Si algo es ilegible, poné tu mejor lectura con confidence baja.`;
@@ -81,6 +83,7 @@ const SCHEMA = {
                 notes: { type: 'STRING' },
                 equipment: { type: 'STRING', enum: ['barbell', 'dumbbell', 'machine', 'plate_loaded', 'bodyweight'] },
                 confidence: { type: 'NUMBER' },
+                question: { type: 'STRING' },
               },
               required: ['name', 'sets', 'scheme'],
             },
@@ -113,7 +116,11 @@ Deno.serve(async (req) => {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError || !userData.user) return json({ error: 'No autenticado' }, 401);
 
-  const { job_id } = await req.json().catch(() => ({}));
+  const { job_id, instructions } = await req.json().catch(() => ({}));
+  // Indicaciones del usuario al volver a leer el plan (ej. "los 6+15 son drop sets: bajo el peso").
+  const extra = typeof instructions === 'string' && instructions.trim()
+    ? `\n\nINDICACIONES DEL USUARIO (tienen prioridad sobre lo anterior; aplicalas y no vuelvas a preguntar por lo que ya aclaró):\n${instructions.trim().slice(0, 2000)}`
+    : '';
   if (!job_id) return json({ error: 'Falta job_id' }, 400);
 
   const { data: job, error: jobError } = await supabase.from('import_jobs').select('*').eq('id', job_id).single();
@@ -138,7 +145,7 @@ Deno.serve(async (req) => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
           body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ inline_data: { mime_type: job.mime_type, data } }, { text: PROMPT }] }],
+            contents: [{ role: 'user', parts: [{ inline_data: { mime_type: job.mime_type, data } }, { text: PROMPT + extra }] }],
             generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.1 },
           }),
         });

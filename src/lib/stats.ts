@@ -10,12 +10,22 @@ export type LogRow = {
   target_reps: number | null;
   side_kg?: number | null;
   base_kg?: number | null;
+  parts?: import('./types').SetPart[] | null;
   created_at: string;
 };
 
+/** Tramos de una serie: los de una serie compuesta o uno solo con el peso y las reps de la fila. */
+export function segmentsOf(r: Pick<LogRow, 'reps' | 'weight_kg' | 'parts'>): { kg: number; reps: number }[] {
+  if (r.parts && r.parts.length > 1) return r.parts.map((p) => ({ kg: Number(p.kg ?? 0), reps: p.reps ?? 0 }));
+  return [{ kg: Number(r.weight_kg ?? 0), reps: r.reps ?? 0 }];
+}
+
 export type SessionRow = { id: string; started_at: string; finished_at: string | null; block_id: string | null };
 
-export type SetDetail = { n: number; kg: number | null; reps: number | null; target: number | null; side: number | null; base: number | null };
+export type SetDetail = {
+  n: number; kg: number | null; reps: number | null; target: number | null; side: number | null; base: number | null;
+  parts: import('./types').SetPart[] | null;
+};
 
 export type ExerciseSession = {
   sessionId: string;
@@ -75,10 +85,11 @@ export function summarize(logs: LogRow[], sessions: Map<string, SessionRow>): Ex
       sets: rows.map((r) => ({
         n: r.set_number, kg: r.weight_kg == null ? null : Number(r.weight_kg), reps: r.reps, target: r.target_reps,
         side: r.side_kg == null ? null : Number(r.side_kg), base: r.base_kg == null ? null : Number(r.base_kg),
+        parts: r.parts && r.parts.length > 1 ? r.parts : null,
       })),
-      maxKg: Math.max(0, ...kgs),
-      e1rm: Math.max(0, ...rows.map((r) => e1rm(Number(r.weight_kg ?? 0), r.reps))),
-      volume: rows.reduce((acc, r) => acc + Number(r.weight_kg ?? 0) * (r.reps ?? 0), 0),
+      maxKg: Math.max(0, ...kgs, ...rows.flatMap((r) => segmentsOf(r).map((x) => x.kg))),
+      e1rm: Math.max(0, ...rows.flatMap((r) => segmentsOf(r).map((x) => e1rm(x.kg, x.reps)))),
+      volume: rows.reduce((acc, r) => acc + segmentsOf(r).reduce((a, x) => a + x.kg * x.reps, 0), 0),
       totalReps: reps.reduce((a, b) => a + b, 0),
       maxReps: Math.max(0, ...reps),
       targetReps: targets.every((t) => t != null) ? (targets as number[]).reduce((a, b) => a + b, 0) : null,
