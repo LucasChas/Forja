@@ -70,6 +70,12 @@ npx expo lint        # lint
 npx expo-doctor      # chequeo de dependencias y configuración
 ```
 
+## Build y releases
+
+- Generar el APK para Android: [docs/BUILD.md](docs/BUILD.md)
+- Plan de próximas versiones: [docs/ROADMAP.md](docs/ROADMAP.md)
+- Ramas: se trabaja en `Develop`; `main` es la rama productiva de la que salen los builds.
+
 ## Seguridad
 
 - Todas las tablas tienen RLS por `user_id = auth.uid()`; los archivos van a `routine-files/{uid}/`.
