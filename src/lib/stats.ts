@@ -1,5 +1,6 @@
 // Cálculos de progreso a partir de las series registradas (funciones puras, sin red).
 import { formatInt, formatKg } from './text';
+import { getUnit, toUnit } from './units';
 
 export type LogRow = {
   session_id: string;
@@ -181,9 +182,9 @@ export function repsDiff(reps: number | null, target: number | null) {
 /** Valor de una métrica listo para mostrar ("87,5 kg", "12 reps", "3.005 kg"). */
 export function formatMetric(metric: Metric, v: number) {
   switch (metric) {
-    case 'maxKg': return `${formatKg(v)} kg`;
-    case 'e1rm': return `${formatKg(Math.round(v * 2) / 2)} kg`;
-    case 'volume': return `${formatInt(v)} kg`;
+    case 'maxKg': return `${formatKg(toUnit(v))} ${getUnit()}`;
+    case 'e1rm': return `${formatKg(Math.round(toUnit(v)! * 2) / 2)} ${getUnit()}`;
+    case 'volume': return `${formatInt(toUnit(v)!)} ${getUnit()}`;
     case 'maxReps':
     case 'totalReps': return `${formatInt(v)} reps`;
   }
@@ -194,5 +195,6 @@ export function formatDelta(metric: Metric, d: number) {
   const sign = d > 0 ? '+' : d < 0 ? '−' : '±';
   const abs = Math.abs(d);
   if (metric === 'maxReps' || metric === 'totalReps') return `${sign}${formatInt(abs)} ${abs === 1 ? 'rep' : 'reps'}`;
-  return `${sign}${metric === 'volume' ? formatInt(abs) : formatKg(Math.round(abs * 4) / 4)} kg`;
+  const u = toUnit(abs)!;
+  return `${sign}${metric === 'volume' ? formatInt(u) : formatKg(Math.round(u * 4) / 4)} ${getUnit()}`;
 }

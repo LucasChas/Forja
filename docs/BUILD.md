@@ -39,6 +39,23 @@ npm run build:apk
 - La primera vez pregunta si genera el keystore de Android: respondé **Yes**. Expo lo guarda; usá siempre el mismo para poder actualizar la app sin desinstalarla.
 - El build tarda ~10–20 min (en el plan gratis puede haber cola). Podés cerrar la terminal: se sigue haciendo en expo.dev.
 
+## Actualizar sin reinstalar (EAS Update)
+
+Si el cambio es solo de pantallas o lógica (lo más común), no hace falta un APK nuevo:
+
+```bash
+git checkout main && git pull
+npm ci
+npm run update
+```
+
+La app baja la actualización sola la próxima vez que se abre (y la aplica en la siguiente apertura).
+Tiene los mismos controles que el build: solo desde `main`, limpio y al día con GitHub.
+
+**Cuándo SÍ hace falta un APK nuevo:** cuando se agrega o actualiza una librería nativa (por ejemplo `expo-notifications`)
+o cambia `app.json`. En ese caso también se sube la `version` de `app.json` (1.1.0 → 1.2.0): las actualizaciones
+solo llegan a los APK de la misma versión, así nunca se manda código a una app que no lo puede correr.
+
 ## Instalar en el teléfono
 
 1. Al terminar, la terminal muestra un **link y un QR**. También está en expo.dev → tu proyecto → **Builds** → el último → **Install**.

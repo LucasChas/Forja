@@ -9,14 +9,15 @@ Desde `main` salen los builds. El orden es una propuesta: se puede reordenar seg
 - Progreso: semana, racha, récords, 1RM estimado, historial por ejercicio.
 - Perfil rediseñado, modo claro / oscuro.
 
-## v1.1 — Pulido y uso diario
-- **Temporizador de descanso** entre series, con vibración y notificación aunque la pantalla esté apagada.
-- **Actualizaciones sin reinstalar** (EAS Update): los cambios de pantallas llegan solos al abrir la app.
-- **Calculadora de discos**: “para 85 kg con barra de 20 poné 1×20 + 1×10 + 1×2,5 por lado”.
-- **Notas por sesión** (“me dolió el hombro”, “dormí mal”) que se ven en el historial.
-- Unidad **kg / lb** en el perfil.
-- Cambio de email desde la app.
-- Reporte de errores (Sentry) para enterarnos de fallas en el teléfono.
+## v1.1 — Pulido y uso diario (en Develop)
+- ✅ **Temporizador de descanso** fijo abajo, duración elegible (1:00–3:00) y notificación con vibración aunque la pantalla esté apagada. La pantalla no se apaga mientras entrenás.
+- ✅ **Actualizaciones sin reinstalar** (EAS Update): `npm run update`.
+- ✅ **Calculadora de discos** por lado, con los discos que tiene tu gimnasio.
+- ✅ **Notas por sesión** con atajos (“Dormí mal”, “Con molestias”…), visibles en Hoy y en el historial.
+- ✅ Unidad **kg / lb** en el perfil (barra de 45 lb y discos en libras).
+- ✅ Cambio de email desde la app.
+- ✅ Series compuestas (drop set / rest-pause) y confirmación de la IA al importar.
+- ⏳ Reporte de errores (Sentry): necesita crear una cuenta y un DSN.
 
 ## v1.2 — Entrenamiento inteligente
 - **Sugerencia de progresión**: si cumpliste todas las reps, propone subir 2,5 kg la próxima vez.

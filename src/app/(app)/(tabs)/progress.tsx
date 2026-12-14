@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { progressOverview, type ExerciseOverview, type ProgressOverview } from '@/lib/api';
 import { formatDelta, formatMetric } from '@/lib/stats';
+import { toUnit, useUnit } from '@/lib/units';
 import { formatInt, shortDate } from '@/lib/text';
 import { Body, Card, Display, Empty, ErrorBox, Label, Loading, PillTabs, PressableScale, Row, Screen } from '@/components/ui';
 import { Icon } from '@/components/Icon';
@@ -14,6 +15,7 @@ import { radius, space } from '@/lib/theme';
 const DAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
 export default function Progress() {
+  useUnit(); // si cambiás kg/lb en el perfil, se vuelve a dibujar
   const q = useQuery({ queryKey: ['progress'], queryFn: progressOverview });
   const refetch = q.refetch;
   useFocusEffect(useCallback(() => { refetch(); }, [refetch]));
@@ -43,6 +45,7 @@ export default function Progress() {
 
 function Summary({ data }: { data: ProgressOverview }) {
   const { colors } = useTheme();
+  const unit = useUnit();
   const [view, setView] = useState<'count' | 'volume'>('count');
   const thisWeek = data.weeks.at(-1)!;
   const met = data.weeks.map((w) => w.count >= data.weeklyTarget);
@@ -93,11 +96,11 @@ function Summary({ data }: { data: ProgressOverview }) {
         <WeeklyBars values={values} met={met} labels={labels}
           label={view === 'count'
             ? `Entrenamientos por semana: ${values.join(', ')}`
-            : `Volumen por semana en kilos: ${values.map((v) => formatInt(v)).join(', ')}`} />
+            : `Volumen por semana en ${unit === 'lb' ? 'libras' : 'kilos'}: ${values.map((v) => formatInt(toUnit(v)!)).join(', ')}`} />
         <Body size={13} color={colors.muted}>
           {view === 'count'
             ? `En azul, las semanas en que llegaste a ${data.weeklyTarget} entrenamientos. Total: ${data.totalSessions}.`
-            : `Kilos × repeticiones de todas las series. Esta semana: ${formatInt(thisWeek.volume)} kg.`}
+            : `Peso × repeticiones de todas las series. Esta semana: ${formatInt(toUnit(thisWeek.volume)!)} ${unit}.`}
         </Body>
       </Card>
     </>

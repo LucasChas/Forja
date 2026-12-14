@@ -1,5 +1,6 @@
 // Tipo de carga de cada ejercicio: define cómo se anota el peso de una serie.
 import { normalizeName } from './text';
+import { fromUnit, getUnit } from './units';
 import type { Exercise } from './types';
 
 export type Equipment = 'barbell' | 'plate_loaded' | 'dumbbell' | 'machine' | 'bodyweight';
@@ -70,7 +71,10 @@ export function equipmentOf(e: Pick<Exercise, 'name' | 'equipment'>, blockKind?:
 export function baseOf(e: Pick<Exercise, 'name' | 'equipment' | 'bar_weight_kg'>, blockKind?: 'warmup' | 'day'): number {
   const eq = equipmentOf(e, blockKind);
   if (!EQUIPMENT[eq].perSide) return 0;
-  return e.bar_weight_kg != null ? Number(e.bar_weight_kg) : EQUIPMENT[eq].defaultBase ?? 0;
+  if (e.bar_weight_kg != null) return Number(e.bar_weight_kg);
+  // Sin peso guardado: barra estándar de la unidad elegida (20 kg o 45 lb).
+  if (eq === 'barbell' && getUnit() === 'lb') return fromUnit(45) ?? 0;
+  return EQUIPMENT[eq].defaultBase ?? 0;
 }
 
 /** Total levantado a partir de los discos de un lado: base + 2 × lado. */

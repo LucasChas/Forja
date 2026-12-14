@@ -1,3 +1,4 @@
+import { toUnit } from './units';
 /** Minúsculas, sin acentos ni signos. Igual que normalizeName en supabase/functions/youtube-search/index.ts. */
 export function normalizeName(s: string) {
   return s
@@ -26,10 +27,10 @@ export function formatKg(n: number | null | undefined) {
   return String(Number(n.toFixed(2))).replace('.', ',');
 }
 
-/** "72,5 × 12", o "12 reps" si la serie no tiene peso. */
+/** "72,5 × 12" (en la unidad elegida), o "12 reps" si la serie no tiene peso. */
 export function formatSet(kg: number | null | undefined, reps: number | null | undefined) {
   const r = reps ?? '–';
-  return kg ? `${formatKg(kg)} × ${r}` : `${r} reps`;
+  return kg ? `${formatKg(toUnit(kg))} × ${r}` : `${r} reps`;
 }
 
 /** Miles con punto: 12.450 */

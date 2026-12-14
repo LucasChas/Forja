@@ -6,6 +6,7 @@ import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getProfile, getProfileStats, updateProfile } from '@/lib/api';
+import { setUnit, useUnit, type Unit } from '@/lib/units';
 import { supabase } from '@/lib/supabase';
 import { authErrorMessage } from '@/lib/authErrors';
 import { fonts, palettes, radius, space, type Colors } from '@/lib/theme';
@@ -59,6 +60,14 @@ export default function Profile() {
   const email = session?.user.email ?? '';
   const savedName = profile.data?.display_name ?? '';
   const [open, setOpen] = useState<OpenPanel>(null);
+  const unit = useUnit();
+
+  function changeUnit(u: Unit) {
+    if (u === unit) return;
+    Haptics.selectionAsync().catch(() => {});
+    setUnit(u);
+    updateProfile({ weight_unit: u }).then(() => qc.invalidateQueries({ queryKey: ['profile'] })).catch(() => {});
+  }
 
   function toggle(p: OpenPanel) {
     animate();
@@ -150,6 +159,25 @@ export default function Profile() {
         </View>
         <Body size={13} color={colors.muted}>
           {preference === 'system' ? 'Sigue el modo claro u oscuro de tu teléfono.' : preference === 'light' ? 'Siempre en modo claro.' : 'Siempre en modo oscuro.'}
+        </Body>
+      </Section>
+
+      {/* Unidades -------------------------------------------------------------------- */}
+      <Section title="Unidad de peso" padded>
+        <View style={{ flexDirection: 'row', gap: space.sm }} accessibilityRole="radiogroup">
+          {(['kg', 'lb'] as const).map((u) => {
+            const on = unit === u;
+            return (
+              <PressableScale key={u} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={u === 'kg' ? 'Kilos' : 'Libras'}
+                onPress={() => changeUnit(u)}
+                style={{ flex: 1, alignItems: 'center', paddingVertical: 14, borderRadius: radius.lg, backgroundColor: on ? colors.ink : colors.bg }}>
+                <Body weight="bold" size={17} color={on ? colors.bg : colors.ink}>{u === 'kg' ? 'Kilos (kg)' : 'Libras (lb)'}</Body>
+              </PressableScale>
+            );
+          })}
+        </View>
+        <Body size={13} color={colors.muted}>
+          Cambia cómo ves y anotás los pesos, la barra y los discos. Lo que ya registraste se convierte solo.
         </Body>
       </Section>
 

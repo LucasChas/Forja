@@ -9,7 +9,8 @@ import {
 import { EQUIPMENT, baseOf, equipmentOf, sideFromTotal, totalFromSide, type Equipment } from '@/lib/equipment';
 import { EquipmentPicker } from '@/components/EquipmentPicker';
 import { PlateCalculator } from '@/components/PlateCalculator';
-import { formatKg, formatSet, parseDecimal } from '@/lib/text';
+import { formatSet, parseDecimal } from '@/lib/text';
+import { fmtW, fromUnit, unitColumn, useUnit } from '@/lib/units';
 import { repsDiff } from '@/lib/stats';
 import { parseScheme } from '@/lib/reps';
 import { Body, Button, Display, ErrorBox, Field, IconButton, Label, Loading, PressableScale, Row, Screen } from '@/components/ui';
@@ -53,6 +54,7 @@ export default function Workout() {
   const [previous, setPrevious] = useState<Record<string, SetLog[]>>({});
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [restSeconds, setRestSecondsState] = useState(getRestSeconds);
+  const unit = useUnit();
   useKeepAwake(); // la pantalla no se apaga mientras entrenás
 
   // Descanso: la cuenta en pantalla y una notificación para cuando no la estás mirando.
@@ -90,7 +92,7 @@ export default function Workout() {
           const saved = current.find((s) => s.block_exercise_id === be.id && s.set_number === i + 1);
           const last = (prev as Record<string, SetLog[]>)[be.exercise_id]?.[i] ?? (prev as Record<string, SetLog[]>)[be.exercise_id]?.at(-1);
           const from = saved?.weight_kg != null ? saved : last?.weight_kg != null ? last : null;
-          const kg = from ? formatKg(inputFromLog(from, eq, base)) : '';
+          const kg = from ? fmtW(inputFromLog(from, eq, base)) : '';
           const state: SetState = { reps: String(saved?.reps ?? (target || '')), kg, done: saved?.done ?? false };
           const segs = tp[i];
           if (segs) {
@@ -98,7 +100,7 @@ export default function Workout() {
             const src = saved?.parts ?? (last?.parts && last.parts.length === segs.length ? last.parts : null);
             state.parts = segs.map((t, j) => ({
               reps: String(src?.[j]?.reps ?? saved?.parts?.[j]?.reps ?? t),
-              kg: src?.[j] ? formatKg(partInput(src[j], eq, base)) : j === 0 ? kg : '',
+              kg: src?.[j] ? fmtW(partInput(src[j], eq, base)) : j === 0 ? kg : '',
             }));
           }
           return state;
@@ -124,7 +126,7 @@ export default function Workout() {
       const { equipment, base } = gear[be.exercise_id] ?? { equipment: equipmentOf(be.exercise, block.data!.kind), base: baseOf(be.exercise, block.data!.kind) };
       const perSide = EQUIPMENT[equipment].perSide;
       const read = (kg: string) => {
-        const value = equipment === 'bodyweight' ? null : parseDecimal(kg);
+        const value = equipment === 'bodyweight' ? null : fromUnit(parseDecimal(kg));
         return { total: perSide ? totalFromSide(value, base) : value, side: perSide ? value : null };
       };
       if (next.parts) {
@@ -177,9 +179,9 @@ export default function Workout() {
     const wasSide = EQUIPMENT[prevGear.equipment].perSide, isSide = EQUIPMENT[equipment].perSide;
     if (wasSide !== isSide) {
       const convert = (kg: string) => {
-        const v = parseDecimal(kg);
+        const v = fromUnit(parseDecimal(kg));
         if (v == null) return kg;
-        return formatKg(isSide ? sideFromTotal(v, next.base) : totalFromSide(v, prevGear.base));
+        return fmtW(isSide ? sideFromTotal(v, next.base) : totalFromSide(v, prevGear.base));
       };
       setSets((all) => {
         const out = { ...all };
@@ -282,7 +284,7 @@ export default function Workout() {
                     Anterior: {prev.map((p) => (p.parts && p.parts.length > 1
                       ? p.parts.map((x) => formatSet(x.kg, x.reps)).join(' + ')
                       : info.perSide && p.weight_kg != null
-                      ? `${formatKg(inputFromLog(p, g.equipment, g.base))}/lado × ${p.reps ?? '–'}`
+                      ? `${fmtW(inputFromLog(p, g.equipment, g.base))}/lado × ${p.reps ?? '–'}`
                       : formatSet(p.weight_kg == null ? null : Number(p.weight_kg), p.reps))).join(' · ')}
                   </Body>
                 ) : null}
@@ -290,7 +292,7 @@ export default function Workout() {
                   <Label style={{ width: 32, letterSpacing: 0.5, textAlign: 'center' }}>N°</Label>
                   <Label style={{ width: 30, letterSpacing: 0.5, textAlign: 'center' }}>Obj</Label>
                   <Label style={{ flex: info.perSide ? 0.8 : 1 }}>Reps</Label>
-                  {noWeight ? null : <Label style={{ flex: info.perSide ? 1.3 : 1 }}>{info.column}</Label>}
+                  {noWeight ? null : <Label style={{ flex: info.perSide ? 1.3 : 1 }}>{unitColumn(info.column, unit)}</Label>}
                   <View style={{ width: 44 }} />
                 </Row>
                 {(sets[be.id] ?? []).map((s, idx) => {
@@ -298,7 +300,7 @@ export default function Workout() {
                   if (!s.parts || !segs) {
                     return (
                       <SetRow key={idx} n={idx + 1} state={s} target={be.reps[idx] || null}
-                        total={info.perSide ? totalFromSide(parseDecimal(s.kg), g.base) : null} noWeight={noWeight}
+                        total={info.perSide ? totalFromSide(fromUnit(parseDecimal(s.kg)), g.base) : null} noWeight={noWeight}
                         onReps={(reps) => update(be, idx, { reps })} onKg={(kg) => update(be, idx, { kg })}
                         onCommit={() => s.done && persist(be, idx, s)} onToggle={() => toggleDone(be, idx)} />
                     );
@@ -309,7 +311,7 @@ export default function Workout() {
                       {s.parts.map((p, j) => (
                         <SetRow key={j} n={idx + 1} label={j === 0 ? `S${idx + 1}` : `+${j}`} check={j === 0}
                           state={{ reps: p.reps, kg: p.kg, done: s.done }} target={segs[j] ?? null}
-                          total={info.perSide ? totalFromSide(parseDecimal(p.kg), g.base) : null} noWeight={noWeight}
+                          total={info.perSide ? totalFromSide(fromUnit(parseDecimal(p.kg)), g.base) : null} noWeight={noWeight}
                           onReps={(reps) => updatePart(be, idx, j, { reps })} onKg={(kg) => updatePart(be, idx, j, { kg })}
                           onCommit={() => s.done && persist(be, idx, s)} onToggle={() => toggleDone(be, idx)} />
                       ))}
@@ -345,11 +347,11 @@ export default function Workout() {
         const g = gear[be.exercise_id];
         const idx = nextIndex(be);
         const st = sets[be.id]?.[idx];
-        const side = parseDecimal(st?.parts ? st.parts[0].kg : st?.kg ?? '');
+        const side = fromUnit(parseDecimal(st?.parts ? st.parts[0].kg : st?.kg ?? ''));
         return (
           <PlateCalculator visible base={g.base} baseWord={g.equipment === 'plate_loaded' ? 'carro' : 'barra'}
             initialTotal={side != null ? totalFromSide(side, g.base) : null} onClose={() => setPlateFor(null)}
-            onUse={(v) => (st?.parts ? updatePart(be, idx, 0, { kg: formatKg(v) }) : update(be, idx, { kg: formatKg(v) }))} />
+            onUse={(v) => (st?.parts ? updatePart(be, idx, 0, { kg: fmtW(v) }) : update(be, idx, { kg: fmtW(v) }))} />
         );
       })()}
       {restEndsAt ? <View style={{ height: 96 }} /> : null}
@@ -423,12 +425,12 @@ function SetRow({ n, label, check = true, state, target, total, noWeight, onReps
       </View>
       {noWeight ? null : <View style={{ flex: total != null ? 1.3 : 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
         <TextInput value={state.kg} onChangeText={onKg} onEndEditing={onCommit} keyboardType="decimal-pad"
-          accessibilityLabel={total != null ? `Kilos por lado serie ${n}, total ${formatKg(total)}` : `Kilos serie ${n}`}
+          accessibilityLabel={total != null ? `Peso por lado serie ${n}, total ${fmtW(total)}` : `Peso serie ${n}`}
           style={[input, total != null && { paddingRight: 44, paddingHorizontal: 10 }]} placeholderTextColor={colors.muted} placeholder="—" />
         {total != null ? (
           <View style={{ position: 'absolute', right: 6, alignItems: 'flex-end' }} pointerEvents="none">
             <Body size={10} weight="semibold" color={state.done ? colors.bg : colors.muted} style={{ lineHeight: 12 }}>total</Body>
-            <Body size={13} weight="bold" color={state.done ? colors.bg : colors.muted} style={{ lineHeight: 15 }}>{formatKg(total)}</Body>
+            <Body size={13} weight="bold" color={state.done ? colors.bg : colors.muted} style={{ lineHeight: 15 }}>{fmtW(total)}</Body>
           </View>
         ) : null}
       </View>}

@@ -6,7 +6,8 @@ import { exerciseProgress } from '@/lib/api';
 import {
   METRIC_LABEL, formatDelta, formatMetric, metricsFor, records, repsDiff, type ExerciseSession, type Metric,
 } from '@/lib/stats';
-import { formatDuration, formatKg, formatSet, shortDate } from '@/lib/text';
+import { formatDuration, formatSet, shortDate } from '@/lib/text';
+import { fmtW, toUnit, useUnit } from '@/lib/units';
 import { Body, Card, Display, ErrorBox, IconButton, Label, Loading, PillTabs, Row, Screen } from '@/components/ui';
 import { ProgressChart } from '@/components/ProgressChart';
 import { DiffPill } from '@/components/DiffPill';
@@ -23,6 +24,7 @@ const HELP: Partial<Record<Metric, string>> = {
 };
 
 export default function ExerciseProgress() {
+  useUnit(); // se vuelve a dibujar si cambiás kg/lb
   const { exerciseId } = useLocalSearchParams<{ exerciseId: string }>();
   const { colors } = useTheme();
   const q = useQuery({ queryKey: ['progress', exerciseId], queryFn: () => exerciseProgress(exerciseId) });
@@ -35,6 +37,7 @@ export default function ExerciseProgress() {
   const options = metricsFor(sessions);
   const metric = picked && options.includes(picked) ? picked : options[0];
   const values = sessions.map((s) => s[metric]);
+  const isWeight = metric === 'maxKg' || metric === 'e1rm' || metric === 'volume'; // el gráfico muestra la unidad elegida
   const last = values.at(-1) ?? 0, best = Math.max(0, ...values), first = values[0] ?? 0;
   const recordDates = new Set(records(exercise.id, sessions).map((r) => r.date));
   const lastSession = sessions.at(-1);
@@ -70,7 +73,7 @@ export default function ExerciseProgress() {
           <Card>
             <Label>{METRIC_LABEL[metric]} por sesión</Label>
             <ProgressChart
-              points={sessions.map((s) => ({ date: s.date, value: s[metric], highlight: recordDates.has(s.date) }))}
+              points={sessions.map((s) => ({ date: s.date, value: isWeight ? toUnit(s[metric])! : s[metric], highlight: recordDates.has(s.date) }))}
               label={`${METRIC_LABEL[metric]}: de ${formatMetric(metric, first)} a ${formatMetric(metric, last)} en ${sessions.length} sesiones`} />
             <Row style={{ gap: 14 }}>
               <Legend color={colors.data} text="Sesión" />
@@ -162,12 +165,12 @@ function SessionCard({ s, record, bodyweight, baseWord }: { s: ExerciseSession; 
                   <>
                     <Body weight="semibold">{x.parts.map((p) => formatSet(p.kg, p.reps)).join('  +  ')}</Body>
                     <Body size={12} color={colors.muted}>
-                      Serie compuesta · {x.reps} reps{x.parts.some((p) => p.side != null) ? ` · ${x.parts.map((p) => formatKg(p.side ?? 0)).join(' + ')} por lado` : ''}
+                      Serie compuesta · {x.reps} reps{x.parts.some((p) => p.side != null) ? ` · ${x.parts.map((p) => fmtW(p.side ?? 0)).join(' + ')} por lado` : ''}
                     </Body>
                   </>
                 ) : <Body weight="semibold">{formatSet(x.kg, x.reps)}</Body>}
                 {!x.parts && x.side != null ? (
-                  <Body size={12} color={colors.muted}>{formatKg(x.side)} por lado{x.base ? ` + ${formatKg(x.base)} de ${baseWord}` : ''}</Body>
+                  <Body size={12} color={colors.muted}>{fmtW(x.side)} por lado{x.base ? ` + ${fmtW(x.base)} de ${baseWord}` : ''}</Body>
                 ) : null}
               </View>
               {x.target != null ? <Body size={13} color={colors.muted}>obj. {x.target}</Body> : null}

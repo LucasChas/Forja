@@ -4,7 +4,8 @@ import { Body, Label, PressableScale, Row } from './ui';
 import { useTheme } from '@/providers/ThemeProvider';
 import { fonts, radius } from '@/lib/theme';
 import { EQUIPMENT, EQUIPMENT_ORDER, type Equipment } from '@/lib/equipment';
-import { formatKg, parseDecimal } from '@/lib/text';
+import { parseDecimal } from '@/lib/text';
+import { BASE_OPTIONS, fmtN, fromUnit, toUnit, useUnit } from '@/lib/units';
 
 /**
  * Elige cómo se carga el ejercicio y, si va con discos, cuánto pesa la barra o el carro.
@@ -14,16 +15,22 @@ export function EquipmentPicker({ equipment, base, onChange, compact }: {
   equipment: Equipment; base: number; onChange: (equipment: Equipment, base: number | null) => void; compact?: boolean;
 }) {
   const { colors } = useTheme();
+  const unit = useUnit();
   const info = EQUIPMENT[equipment];
-  const options = info.baseOptions ?? [];
-  const custom = !options.includes(base);
-  const [other, setOther] = useState(custom ? formatKg(base) : '');
+  // Las opciones se muestran en la unidad elegida (barra de 20 kg o de 45 lb); base siempre llega en kg.
+  const options = info.perSide ? BASE_OPTIONS[unit][equipment as 'barbell' | 'plate_loaded'] : [];
+  const shown = toUnit(base) ?? 0;
+  const selected = options.find((o) => Math.abs(o - shown) < 0.15);
+  const custom = selected === undefined;
+  const [other, setOther] = useState(custom ? fmtN(shown) : '');
   const [showOther, setShowOther] = useState(custom);
 
   function pickType(eq: Equipment) {
     if (eq === equipment) return;
     const next = EQUIPMENT[eq];
-    onChange(eq, next.perSide ? next.defaultBase ?? 0 : null);
+    // Barra por defecto: 20 kg o 45 lb según la unidad.
+    const def = next.perSide ? BASE_OPTIONS[unit][eq as 'barbell' | 'plate_loaded'][0] : null;
+    onChange(eq, next.perSide ? (eq === 'barbell' ? fromUnit(def) : 0) : null);
     setShowOther(false);
   }
 
@@ -43,26 +50,26 @@ export function EquipmentPicker({ equipment, base, onChange, compact }: {
             {compact ? <Body size={13} weight="bold" style={{ minWidth: 44 }}>{baseWord}</Body> : null}
             <View style={{ flex: 1 }}>
               <Chips<string>
-                items={[...options.map((o) => ({ key: String(o), label: `${formatKg(o)} kg` })), { key: 'other', label: 'Otro' }]}
-                value={showOther ? 'other' : String(base)}
+                items={[...options.map((o) => ({ key: String(o), label: `${fmtN(o)} ${unit}` })), { key: 'other', label: 'Otro' }]}
+                value={showOther ? 'other' : String(selected)}
                 onChange={(k) => {
                   if (k === 'other') { setShowOther(true); return; }
                   setShowOther(false);
-                  onChange(equipment, Number(k));
+                  onChange(equipment, fromUnit(Number(k)));
                 }} />
             </View>
           </Row>
           {showOther ? (
             <Row>
-              <TextInput value={other} keyboardType="decimal-pad" placeholder="Kg" placeholderTextColor={colors.muted}
+              <TextInput value={other} keyboardType="decimal-pad" placeholder={unit === 'lb' ? 'Lb' : 'Kg'} placeholderTextColor={colors.muted}
                 accessibilityLabel={info.baseLabel}
                 onChangeText={setOther}
-                onEndEditing={() => { const v = parseDecimal(other); if (v != null) onChange(equipment, v); }}
+                onEndEditing={() => { const v = parseDecimal(other); if (v != null) onChange(equipment, fromUnit(v)); }}
                 style={{
                   width: 110, height: 44, borderRadius: radius.sm, paddingHorizontal: 12, backgroundColor: compact ? colors.block : colors.bg,
                   color: colors.ink, fontFamily: fonts.semibold, fontSize: 17,
                 }} />
-              <Body color={colors.muted}>kg de {baseWord.toLowerCase()}</Body>
+              <Body color={colors.muted}>{unit} de {baseWord.toLowerCase()}</Body>
             </Row>
           ) : null}
         </View>
