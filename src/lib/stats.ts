@@ -12,6 +12,7 @@ export type LogRow = {
   side_kg?: number | null;
   base_kg?: number | null;
   parts?: import('./types').SetPart[] | null;
+  rir?: number | null;
   created_at: string;
 };
 
@@ -26,6 +27,7 @@ export type SessionRow = { id: string; started_at: string; finished_at: string |
 export type SetDetail = {
   n: number; kg: number | null; reps: number | null; target: number | null; side: number | null; base: number | null;
   parts: import('./types').SetPart[] | null;
+  rir: number | null;
 };
 
 export type ExerciseSession = {
@@ -89,6 +91,7 @@ export function summarize(logs: LogRow[], sessions: Map<string, SessionRow>): Ex
         n: r.set_number, kg: r.weight_kg == null ? null : Number(r.weight_kg), reps: r.reps, target: r.target_reps,
         side: r.side_kg == null ? null : Number(r.side_kg), base: r.base_kg == null ? null : Number(r.base_kg),
         parts: r.parts && r.parts.length > 1 ? r.parts : null,
+        rir: r.rir ?? null,
       })),
       maxKg: Math.max(0, ...kgs, ...rows.flatMap((r) => segmentsOf(r).map((x) => x.kg))),
       e1rm: Math.max(0, ...rows.flatMap((r) => segmentsOf(r).map((x) => e1rm(x.kg, x.reps)))),

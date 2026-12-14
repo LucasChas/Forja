@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, TextInput, View } from 'react-native';
+import { Alert, Switch, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
@@ -12,6 +12,7 @@ import { PlateCalculator } from '@/components/PlateCalculator';
 import { formatSet, parseDecimal } from '@/lib/text';
 import { fmtW, fromUnit, unitColumn, useUnit } from '@/lib/units';
 import { repsDiff } from '@/lib/stats';
+import { suggest, warmupSets } from '@/lib/progression';
 import { parseScheme } from '@/lib/reps';
 import { Body, Button, Display, ErrorBox, Field, IconButton, Label, Loading, PressableScale, Row, Screen } from '@/components/ui';
 import { ExerciseCard } from '@/components/ExerciseCard';
@@ -27,7 +28,7 @@ import type { BlockExercise, SetLog, SetPart } from '@/lib/types';
 /** kg es lo que se escribe: el peso por lado con barra o discos, o el peso directo en los demás casos.
  *  parts: tramos de una serie compuesta (drop set / rest-pause), cada uno con sus reps y su peso. */
 type PartState = { reps: string; kg: string };
-type SetState = { reps: string; kg: string; done: boolean; parts?: PartState[] };
+type SetState = { reps: string; kg: string; done: boolean; parts?: PartState[]; rir?: number | null };
 type Gear = { equipment: Equipment; base: number };
 
 const restDeadline = (seconds: number) => Date.now() + seconds * 1000;
@@ -67,6 +68,9 @@ export default function Workout() {
   const [gear, setGear] = useState<Record<string, Gear>>({});
   const [plateFor, setPlateFor] = useState<string | null>(null); // block_exercise con la calculadora abierta
   const [notes, setNotes] = useState('');
+  const [askRir, setAskRir] = useState(() => globalThis.localStorage?.getItem('forja.rir') === '1');
+  const [applied, setApplied] = useState<Record<string, boolean>>({}); // sugerencias ya aplicadas o descartadas
+  const [warmOpen, setWarmOpen] = useState<Record<string, boolean>>({});
 
   // Precarga: sesión abierta (si se retoma) y últimos pesos de cada ejercicio.
   useEffect(() => {
@@ -93,7 +97,7 @@ export default function Workout() {
           const last = (prev as Record<string, SetLog[]>)[be.exercise_id]?.[i] ?? (prev as Record<string, SetLog[]>)[be.exercise_id]?.at(-1);
           const from = saved?.weight_kg != null ? saved : last?.weight_kg != null ? last : null;
           const kg = from ? fmtW(inputFromLog(from, eq, base)) : '';
-          const state: SetState = { reps: String(saved?.reps ?? (target || '')), kg, done: saved?.done ?? false };
+          const state: SetState = { reps: String(saved?.reps ?? (target || '')), kg, done: saved?.done ?? false, rir: saved?.rir ?? null };
           const segs = tp[i];
           if (segs) {
             // Pesos de cada tramo: lo guardado en esta sesión, si no lo de la última vez; el 1er tramo cae al peso de la serie.
@@ -141,7 +145,7 @@ export default function Workout() {
           sessionId: sid, blockExerciseId: be.id, exerciseId: be.exercise_id, setNumber: index + 1,
           reps: repsOf(next) || null, targetReps: be.reps[index] || null,
           weightKg: heaviest?.kg ?? null, sideKg: heaviest?.side ?? null, baseKg: perSide ? base : null,
-          parts, done: next.done,
+          parts, rir: next.rir ?? null, done: next.done,
         });
         return;
       }
@@ -150,7 +154,7 @@ export default function Workout() {
         sessionId: sid, blockExerciseId: be.id, exerciseId: be.exercise_id, setNumber: index + 1,
         reps: Number(next.reps) || null, targetReps: be.reps[index] || null,
         weightKg: w.total, sideKg: w.side, baseKg: perSide ? base : null,
-        done: next.done,
+        rir: next.rir ?? null, done: next.done,
       });
     } catch (e) {
       Alert.alert('No se guardó la serie', e instanceof Error ? e.message : String(e));
@@ -234,6 +238,27 @@ export default function Workout() {
     saveNotes(next);
   }
 
+  /** Suma la subida sugerida a las series que faltan (al peso por lado si es con barra o discos). */
+  function applyIncrement(be: BlockExercise, incKg: number) {
+    const g = gear[be.exercise_id];
+    const delta = EQUIPMENT[g.equipment].perSide ? incKg / 2 : incKg;
+    const bump = (kg: string) => {
+      const v = fromUnit(parseDecimal(kg));
+      return v == null ? kg : fmtW(v + delta);
+    };
+    setSets((all) => ({
+      ...all,
+      [be.id]: (all[be.id] ?? []).map((st) => (st.done ? st : { ...st, kg: bump(st.kg), parts: st.parts?.map((p) => ({ ...p, kg: bump(p.kg) })) })),
+    }));
+    setApplied((a) => ({ ...a, [be.id]: true }));
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  }
+
+  function toggleRir(v: boolean) {
+    setAskRir(v);
+    globalThis.localStorage?.setItem('forja.rir', v ? '1' : '0');
+  }
+
   /** Primera serie sin marcar de un ejercicio (la que viene). */
   const nextIndex = (be: BlockExercise) => {
     const list = sets[be.id] ?? [];
@@ -260,6 +285,13 @@ export default function Workout() {
       </View>
 
       <RestPicker value={restSeconds} onChange={(s) => { setRestSecondsState(s); setRestSeconds(s); }} />
+      <Row style={{ justifyContent: 'space-between' }}>
+        <View style={{ flex: 1 }}>
+          <Body size={14} weight="semibold">Anotar RIR</Body>
+          <Body size={12} color={colors.muted}>Cuántas reps te quedaban en reserva (0 = al fallo). Afina la sugerencia de peso.</Body>
+        </View>
+        <Switch value={askRir} onValueChange={toggleRir} trackColor={{ true: colors.ink, false: colors.blockStrong }} thumbColor={colors.bg} accessibilityLabel="Anotar RIR" />
+      </Row>
       <Body size={13} color={colors.muted}>
         Las reps vienen cargadas con el objetivo. Si hiciste otra cantidad, cambiala y marcá la serie: vas a ver cuántas hiciste de más o de menos.
       </Body>
@@ -279,6 +311,51 @@ export default function Workout() {
                     <Button title="¿Qué discos pongo?" icon="disc" variant="soft" size="md" style={{ marginTop: 6 }} onPress={() => setPlateFor(be.id)} />
                   ) : null}
                 </View>
+                {(() => {
+                  const list = sets[be.id] ?? [];
+                  const sug = !applied[be.id] && !list.some((x) => x.done) ? suggest(prev, be.reps, g.equipment) : null;
+                  if (!sug) return null;
+                  return (
+                    <View style={{ backgroundColor: sug.kind === 'up' ? colors.ink : colors.bg, borderRadius: radius.lg, padding: 12, gap: 8 }}>
+                      <Body size={14} weight="semibold" color={sug.kind === 'up' ? colors.bg : colors.ink}>💡 {sug.text}</Body>
+                      <Row style={{ gap: 8 }}>
+                        {sug.kind === 'up' && sug.incrementKg ? (
+                          <Button title="Aplicar" size="md" variant="primary" style={{ flex: 1 }} onPress={() => applyIncrement(be, sug.incrementKg!)} />
+                        ) : null}
+                        <Button title={sug.kind === 'up' ? 'Hoy no' : 'Entendido'} size="md" variant="soft" style={{ flex: 1 }}
+                          onPress={() => setApplied((a) => ({ ...a, [be.id]: true }))} />
+                      </Row>
+                    </View>
+                  );
+                })()}
+                {(() => {
+                  const first = sets[be.id]?.[0];
+                  const side = fromUnit(parseDecimal(first?.parts ? first.parts[0].kg : first?.kg ?? ''));
+                  const work = info.perSide ? totalFromSide(side, g.base) : null;
+                  const warm = warmupSets(work, g.base, g.equipment);
+                  if (!warm.length) return null;
+                  const word = g.equipment === 'plate_loaded' ? 'Carro solo' : 'Barra sola';
+                  return (
+                    <View style={{ gap: 6 }}>
+                      <PressableScale onPress={() => setWarmOpen((o) => ({ ...o, [be.id]: !o[be.id] }))} accessibilityRole="button"
+                        accessibilityState={{ expanded: !!warmOpen[be.id] }}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4 }}>
+                        <Icon name={warmOpen[be.id] ? 'arrowUp' : 'arrowDown'} color={colors.muted} />
+                        <Body size={13} weight="semibold" color={colors.muted}>Series de aproximación ({warm.length})</Body>
+                      </PressableScale>
+                      {warmOpen[be.id] ? (
+                        <View style={{ backgroundColor: colors.bg, borderRadius: radius.md, padding: 12, gap: 4 }}>
+                          {warm.map((w, k) => (
+                            <Body key={k} size={14}>
+                              {w.side ? `${fmtW(w.kg)} ${unit} (${fmtW(w.side)} por lado)` : word} × {w.reps}
+                            </Body>
+                          ))}
+                          <Body size={12} color={colors.muted}>Antes de la primera serie, con poco descanso. No se anotan.</Body>
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })()}
                 {prev?.length ? (
                   <Body size={13} color={colors.muted}>
                     Anterior: {prev.map((p) => (p.parts && p.parts.length > 1
@@ -299,10 +376,13 @@ export default function Workout() {
                   const segs = targetParts(be)[idx];
                   if (!s.parts || !segs) {
                     return (
-                      <SetRow key={idx} n={idx + 1} state={s} target={be.reps[idx] || null}
-                        total={info.perSide ? totalFromSide(fromUnit(parseDecimal(s.kg)), g.base) : null} noWeight={noWeight}
-                        onReps={(reps) => update(be, idx, { reps })} onKg={(kg) => update(be, idx, { kg })}
-                        onCommit={() => s.done && persist(be, idx, s)} onToggle={() => toggleDone(be, idx)} />
+                      <View key={idx} style={{ gap: 4 }}>
+                        <SetRow n={idx + 1} state={s} target={be.reps[idx] || null}
+                          total={info.perSide ? totalFromSide(fromUnit(parseDecimal(s.kg)), g.base) : null} noWeight={noWeight}
+                          onReps={(reps) => update(be, idx, { reps })} onKg={(kg) => update(be, idx, { kg })}
+                          onCommit={() => s.done && persist(be, idx, s)} onToggle={() => toggleDone(be, idx)} />
+                        {askRir && s.done ? <RirPicker value={s.rir ?? null} onChange={(rir) => update(be, idx, { rir }, true)} /> : null}
+                      </View>
                     );
                   }
                   // Serie compuesta: un renglón por tramo, un solo tilde para toda la serie.
@@ -315,6 +395,7 @@ export default function Workout() {
                           onReps={(reps) => updatePart(be, idx, j, { reps })} onKg={(kg) => updatePart(be, idx, j, { kg })}
                           onCommit={() => s.done && persist(be, idx, s)} onToggle={() => toggleDone(be, idx)} />
                       ))}
+                      {askRir && s.done ? <RirPicker value={s.rir ?? null} onChange={(rir) => update(be, idx, { rir }, true)} /> : null}
                       <Body size={12} color={colors.muted} style={{ paddingHorizontal: 8, paddingBottom: 4 }}>
                         {segs.length} tramos sin descanso{noWeight ? '' : ': anotá el peso de cada uno (en un drop set, el segundo va más liviano)'}.
                       </Body>
@@ -379,6 +460,27 @@ function ExerciseSummary({ item, sets }: { item: BlockExercise; sets: SetState[]
         {diff === 0 ? 'Justo el objetivo' : `${diff > 0 ? '+' : '−'}${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'rep' : 'reps'}`}
       </Body>
     </Row>
+  );
+}
+
+/** ¿Cuántas reps te quedaban? 0 = al fallo, 4 = cuatro o más. */
+function RirPicker({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 12, flexWrap: 'wrap' }} accessibilityRole="radiogroup">
+      <Body size={12} weight="semibold" color={colors.muted}>Reps en reserva</Body>
+      {[0, 1, 2, 3, 4].map((v) => {
+        const on = value === v;
+        return (
+          <PressableScale key={v} accessibilityRole="radio" accessibilityState={{ selected: on }}
+            accessibilityLabel={v === 0 ? 'Al fallo' : v === 4 ? 'Cuatro o más en reserva' : `${v} en reserva`}
+            onPress={() => onChange(on ? null : v)}
+            style={{ minWidth: 34, height: 30, paddingHorizontal: 8, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.accent : colors.block }}>
+            <Body size={13} weight="bold" color={on ? colors.onAccent : colors.ink}>{v === 4 ? '4+' : v}</Body>
+          </PressableScale>
+        );
+      })}
+    </View>
   );
 }
 

@@ -231,13 +231,13 @@ export async function setSessionNotes(id: string, notes: string) {
 export async function upsertSet(input: {
   sessionId: string; blockExerciseId: string; exerciseId: string; setNumber: number;
   reps: number | null; targetReps: number | null; weightKg: number | null; done: boolean;
-  sideKg?: number | null; baseKg?: number | null; parts?: SetPart[] | null;
+  sideKg?: number | null; baseKg?: number | null; parts?: SetPart[] | null; rir?: number | null;
 }) {
   const row: Record<string, unknown> = {
     session_id: input.sessionId, block_exercise_id: input.blockExerciseId, exercise_id: input.exerciseId,
     set_number: input.setNumber, reps: input.reps, weight_kg: input.weightKg, done: input.done,
     target_reps: input.targetReps, side_kg: input.sideKg ?? null, base_kg: input.baseKg ?? null,
-    parts: input.parts ?? null,
+    parts: input.parts ?? null, rir: input.rir ?? null,
   };
   const opts = { onConflict: 'session_id,block_exercise_id,set_number' };
   // Si todavía no se aplicaron las migraciones nuevas, se guarda igual sin esas columnas.
@@ -248,7 +248,7 @@ export async function upsertSet(input: {
     delete row[missing];
   }
 }
-const OPTIONAL_SET_COLUMNS = ['target_reps', 'side_kg', 'base_kg', 'parts'];
+const OPTIONAL_SET_COLUMNS = ['target_reps', 'side_kg', 'base_kg', 'parts', 'rir'];
 
 /** Guarda cómo se carga el ejercicio (barra, mancuernas…) y el peso de la barra o del carro. */
 export async function setExerciseEquipment(exerciseId: string, equipment: import('./equipment').Equipment, barWeightKg: number | null) {

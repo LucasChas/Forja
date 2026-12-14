@@ -38,6 +38,8 @@ export type BlockExercise = {
   scheme: string;
   reps: number[];
   notes: string | null;
+  /** Se hace en superserie con el ejercicio siguiente del bloque. */
+  superset_next?: boolean;
   exercise: Exercise;
 };
 
@@ -67,6 +69,8 @@ export type SetLog = {
   base_kg?: number | null;
   /** Tramos de una serie compuesta (drop set / rest-pause). reps = suma, weight_kg = el tramo más pesado. */
   parts?: SetPart[] | null;
+  /** Reps en reserva al terminar la serie (0 = al fallo). Opcional. */
+  rir?: number | null;
   done: boolean;
   created_at: string;
 };

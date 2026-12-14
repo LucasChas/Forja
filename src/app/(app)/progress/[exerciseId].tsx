@@ -173,6 +173,7 @@ function SessionCard({ s, record, bodyweight, baseWord }: { s: ExerciseSession; 
                   <Body size={12} color={colors.muted}>{fmtW(x.side)} por lado{x.base ? ` + ${fmtW(x.base)} de ${baseWord}` : ''}</Body>
                 ) : null}
               </View>
+              {x.rir != null ? <Body size={13} color={colors.muted}>RIR {x.rir >= 4 ? '4+' : x.rir}</Body> : null}
               {x.target != null ? <Body size={13} color={colors.muted}>obj. {x.target}</Body> : null}
               <DiffPill d={d} />
             </Row>
