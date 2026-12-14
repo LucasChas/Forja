@@ -159,7 +159,7 @@ export default function Review() {
                     ) : (
                       <Button title="Está bien así" size="md" variant="soft" onPress={() => setExercise(b.key, e.key, { question: undefined })} />
                     )}
-                    {initial?.source ? (
+                    {initial?.source && initial.source.kind !== 'copy' ? (
                       <>
                         <Field label="O explicale a la IA cómo es" value={answers[e.key] ?? ''} multiline style={{ minHeight: 64, backgroundColor: colors.block }}
                           onChangeText={(t) => setAnswers((a) => ({ ...a, [e.key]: t }))}
@@ -208,7 +208,7 @@ export default function Review() {
       <Button title="Agregar bloque" icon="plus" variant="soft"
         onPress={() => setDraft({ ...draft, blocks: [...draft.blocks, { key: newKey(), kind: 'day', name: `Día ${draft.blocks.filter((x) => x.kind === 'day').length + 1}`, exercises: [] }] })} />
 
-      {initial?.source ? (
+      {initial?.source && initial.source.kind !== 'copy' ? (
         <Card>
           <Label>{generated ? '¿Querés cambiar algo?' : '¿La IA leyó algo mal?'}</Label>
           <Body size={14} color={colors.muted}>

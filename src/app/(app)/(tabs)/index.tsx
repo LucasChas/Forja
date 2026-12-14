@@ -6,6 +6,7 @@ import { getActiveRoutine, getProfile, recentSessions } from '@/lib/api';
 import { Body, Button, Display, Empty, ErrorBox, Label, Loading, PillTabs, Row, Screen } from '@/components/ui';
 import { ExerciseCard } from '@/components/ExerciseCard';
 import { formatDuration, shortDate } from '@/lib/text';
+import { AssignmentsInbox } from '@/components/AssignmentsInbox';
 import { useTheme } from '@/providers/ThemeProvider';
 
 export default function Today() {
@@ -36,6 +37,7 @@ export default function Today() {
         <Display size={40}>{routine.data ? routine.data.name : 'Sin rutina activa'}</Display>
       </View>
 
+      <AssignmentsInbox />
       {routine.error ? <ErrorBox error={routine.error} onRetry={routine.refetch} /> : null}
 
       {!routine.data && !routine.error ? (

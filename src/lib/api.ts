@@ -234,11 +234,12 @@ export async function generateRoutine(params: GenerateParams): Promise<AiRoutine
 }
 
 /** De dónde salió un borrador: se usa para volver a pedírselo a la IA con indicaciones. */
-export type AiSource = { kind: 'job'; jobId: string } | { kind: 'text'; text: string } | { kind: 'generate'; params: GenerateParams };
+export type AiSource = { kind: 'job'; jobId: string } | { kind: 'text'; text: string } | { kind: 'generate'; params: GenerateParams } | { kind: 'copy' };
 
 export async function rereadSource(source: AiSource, instructions: string): Promise<AiRoutine> {
   if (source.kind === 'job') return parseJob(source.jobId, instructions);
   if (source.kind === 'text') return parseText(source.text, instructions);
+  if (source.kind === 'copy') throw new Error('Esta rutina es una copia: editala directamente.');
   return generateRoutine({ ...source.params, notes: [source.params.notes, instructions].filter(Boolean).join('\n') });
 }
 

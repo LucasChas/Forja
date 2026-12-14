@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Share, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -8,6 +8,7 @@ import {
 import { Body, Button, Card, Display, ErrorBox, Field, IconButton, Label, Loading, PillTabs, Row, Screen } from '@/components/ui';
 import { ExerciseCard } from '@/components/ExerciseCard';
 import { supersetLabels } from '@/lib/superset';
+import { myLinks, sendAssignment, shareRoutine } from '@/lib/social';
 import { useTheme } from '@/providers/ThemeProvider';
 import type { Block, BlockKind } from '@/lib/types';
 
@@ -22,6 +23,9 @@ export default function RoutineDetail() {
   const q = useQuery({ queryKey: ['routine', id], queryFn: () => getRoutine(id) });
   const [editingName, setEditingName] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const links = useQuery({ queryKey: ['coach-links'], queryFn: myLinks, retry: 0 });
+  const students = (links.data ?? []).filter((l) => l.role === 'student');
 
   const refresh = () => qc.invalidateQueries();
   const run = useMutation({
@@ -63,6 +67,37 @@ export default function RoutineDetail() {
       ) : (
         <Button title="Usar como rutina activa" variant="ink" size="md" onPress={() => run.mutate(() => setActiveRoutine(r.id))} />
       )}
+
+      {!editMode ? (
+        <Row style={{ gap: 8 }}>
+          <Button title="Compartir" icon="upload" variant="soft" size="md" style={{ flex: 1 }} loading={sharing}
+            onPress={async () => {
+              setSharing(true);
+              try {
+                const url = await shareRoutine(r.id);
+                await Share.share({ message: `Te paso mi rutina “${r.name}” de FORJA: ${url}`, url });
+              } catch (e) {
+                Alert.alert('No se pudo compartir', e instanceof Error ? e.message : String(e));
+              } finally {
+                setSharing(false);
+              }
+            }} />
+          {students.length ? (
+            <Button title="Mandar a alumno" icon="user" variant="soft" size="md" style={{ flex: 1 }}
+              onPress={() => Alert.alert('Mandar a un alumno', `“${r.name}” le llega como plan nuevo; decide si lo guarda.`, [
+                ...students.slice(0, 6).map((st) => ({
+                  text: st.name,
+                  onPress: () => {
+                    sendAssignment(st.id, r.id)
+                      .then(() => Alert.alert('Enviado', `${st.name} lo va a ver en su inicio.`))
+                      .catch((e) => Alert.alert('No se envió', e instanceof Error ? e.message : String(e)));
+                  },
+                })),
+                { text: 'Cancelar', style: 'cancel' as const },
+              ])} />
+          ) : null}
+        </Row>
+      ) : null}
 
       {r.routine_blocks.map((b) => (
         <BlockSection key={b.id} block={b} editMode={editMode} onMutate={(fn) => run.mutate(fn)} />

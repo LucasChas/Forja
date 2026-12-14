@@ -2,7 +2,10 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { Alert, LayoutAnimation, Pressable, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import { EnvBadge } from '@/components/EnvBadge';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import { deleteAccount } from '@/lib/social';
+import { PRIVACY_URL } from '@/lib/env';
 import * as Haptics from 'expo-haptics';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getProfile, getProfileStats, updateProfile } from '@/lib/api';
@@ -15,7 +18,7 @@ import { useTheme, type ThemePreference } from '@/providers/ThemeProvider';
 import { Icon, LogoMark, type IconName } from '@/components/Icon';
 import { Body, Button, Display, Field, Label, PressableScale, Screen } from '@/components/ui';
 
-type OpenPanel = 'name' | 'email' | 'password' | 'unit' | null;
+type OpenPanel = 'name' | 'email' | 'password' | 'unit' | 'delete' | null;
 
 function animate() {
   LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -181,9 +184,24 @@ export default function Profile() {
         </Body>
       </Section>
 
+      {/* Más ---------------------------------------------------------------------- */}
+      <Section title="Más">
+        <Row icon="user" title="Entrenador y alumnos" value="Compartí tu progreso o seguí a tus alumnos" onPress={() => router.push('/coach')} />
+        <Divider />
+        <Row icon="list" title="Biblioteca de ejercicios" onPress={() => router.push('/library')} />
+        <Divider />
+        <Row icon="chart" title="Cuerpo: peso, medidas y fotos" onPress={() => router.push('/body')} />
+        <Divider />
+        <Row icon="shield" title="Política de privacidad" onPress={() => { void WebBrowser.openBrowserAsync(PRIVACY_URL); }} />
+      </Section>
+
       {/* Sesión ------------------------------------------------------------------ */}
       <Section>
         <Row icon="logout" title="Cerrar sesión" danger onPress={signOut} />
+        <Divider />
+        <Row icon="trash" title="Eliminar cuenta" danger action={open === 'delete' ? 'Cerrar' : undefined}
+          expanded={open === 'delete'} onPress={() => toggle('delete')} />
+        {open === 'delete' ? <DeleteAccount onCancel={() => toggle('delete')} /> : null}
       </Section>
 
       <View style={{ alignItems: 'center', gap: space.sm, paddingTop: space.sm }}>
@@ -460,6 +478,37 @@ function MiniApp({ c }: { c: Colors }) {
       <View style={{ height: 22, borderRadius: 6, backgroundColor: c.block }} />
       <View style={{ flex: 1 }} />
       <View style={{ height: 9, borderRadius: 5, backgroundColor: c.accent }} />
+    </View>
+  );
+}
+
+function DeleteAccount({ onCancel }: { onCancel: () => void }) {
+  const { colors } = useTheme();
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  function run() {
+    Alert.alert('¿Eliminar tu cuenta?', 'Se borran para siempre tus rutinas, entrenamientos, medidas y fotos. No se puede deshacer.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Eliminar todo', style: 'destructive', onPress: async () => {
+          setBusy(true);
+          try {
+            await deleteAccount(password);
+          } catch (e) {
+            Alert.alert('No se eliminó', e instanceof Error ? e.message : String(e));
+          } finally {
+            setBusy(false);
+          }
+        },
+      },
+    ]);
+  }
+  return (
+    <View style={{ padding: space.lg, paddingTop: 0, gap: space.md }}>
+      <Body size={14} color={colors.muted}>Se borran tu cuenta y todos tus datos: rutinas, entrenamientos, medidas, fotos y vínculos con entrenadores. Escribí tu contraseña para confirmar.</Body>
+      <Field label="Contraseña" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" style={{ backgroundColor: colors.bg }} />
+      <Button title="Eliminar mi cuenta" icon="trash" variant="ink" size="md" loading={busy} disabled={!password} onPress={run} style={{ backgroundColor: colors.danger }} />
+      <Button title="Cancelar" variant="ghost" size="md" onPress={onCancel} />
     </View>
   );
 }

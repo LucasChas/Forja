@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>FORJA · Rutina compartida</title>
+<style>
+  :root { --bg:#E8EDF4; --card:#FFFFFF; --ink:#0B1F3A; --muted:#5B6B82; --accent:#D42A20; --ok:#1E7A46; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0A1628; --card:#12233D; --ink:#E8EEF7; --muted:#9AA9BF; --accent:#FF4D40; --ok:#4CC783; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px;
+         background:var(--bg); color:var(--ink); font:16px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif; }
+  main { width:100%; max-width:420px; background:var(--card); border-radius:28px; padding:36px 28px; text-align:center; }
+  .logo { font:700 15px/1 "Helvetica Neue",Arial,sans-serif; letter-spacing:6px; color:var(--muted); margin-bottom:28px; }
+  .icon { width:72px; height:72px; border-radius:50%; margin:0 auto 20px; display:grid; place-items:center; background:var(--ok); }
+  .icon.err { background:var(--accent); }
+  .icon svg { width:36px; height:36px; stroke:#fff; stroke-width:3; fill:none; stroke-linecap:round; stroke-linejoin:round; }
+  h1 { font-size:26px; line-height:1.2; margin:0 0 10px; text-transform:uppercase; letter-spacing:.5px; }
+  p { margin:0 0 8px; color:var(--muted); }
+  a.btn { display:inline-block; margin-top:22px; padding:15px 28px; border-radius:999px; background:var(--accent);
+          color:#fff; text-decoration:none; font-weight:700; letter-spacing:1px; text-transform:uppercase; font-size:15px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">FORJA</div>
+  <div class="icon"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
+  <h1>Te compartieron una rutina</h1>
+  <p id="text">Abrila en FORJA para verla y guardarla en tus rutinas.</p>
+  <a class="btn" id="open" href="forja://">Abrir en FORJA</a>
+  <p style="margin-top:18px;font-size:14px">¿No tenés la app? Pedile el APK a quien te pasó el link o buscá FORJA en Google Play. Después volvé a tocar el link.</p>
+</main>
+<script>
+  // El link es https://.../r/?t=TOKEN. Se abre la app en forja://share/TOKEN.
+  var t = new URLSearchParams(location.search).get('t') || '';
+  if (!/^[a-zA-Z0-9]{8,64}$/.test(t)) {
+    document.getElementById('text').textContent = 'El link está incompleto. Pedí que te lo vuelvan a mandar.';
+    document.getElementById('open').hidden = true;
+  } else {
+    var deep = 'forja://share/' + t;
+    document.getElementById('open').href = deep;
+    if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) location.href = deep;
+  }
+</script>
+</body>
+</html>
