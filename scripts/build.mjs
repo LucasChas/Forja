@@ -8,7 +8,13 @@ const fail = (msg) => { console.error(`\n✖ ${msg}\n`); process.exit(1); };
 
 const branch = git('rev-parse --abbrev-ref HEAD');
 if (branch !== 'main') fail(`Estás en "${branch}". Los builds de producción salen solo de main:\n  git checkout main && git pull`);
-if (git('status --porcelain')) fail('Hay cambios sin commitear. Commitealos en Develop y pasalos a main antes de buildear.');
+const dirty = git('status --porcelain');
+if (dirty) {
+  const lockOnly = dirty.split('\n').every((l) => l.trim().endsWith('package-lock.json'));
+  fail(lockOnly
+    ? 'npm install modificó package-lock.json. Descartalo y usá npm ci (no toca el lock):\n  git checkout -- package-lock.json\n  npm ci\n  npm run build:apk'
+    : `Hay cambios sin commitear:\n${dirty}\nCommitealos en Develop y pasalos a main, o descartalos con: git checkout -- <archivo>`);
+}
 git('fetch origin main');
 if (git('rev-parse HEAD') !== git('rev-parse origin/main')) fail('Tu main no coincide con GitHub. Hacé git pull (o git push) primero.');
 

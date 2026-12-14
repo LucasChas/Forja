@@ -30,11 +30,11 @@ La diferencia entre desarrollo y producción está explicada en [ENTORNOS.md](EN
 
 ```bash
 git checkout main && git pull
-npm install
+npm ci
 npm run build:apk
 ```
 
-`build:apk` se niega a buildear si no estás en `main`, si hay cambios sin commitear o si tu `main` no coincide con GitHub.
+`npm ci` instala exactamente lo del `package-lock.json` sin modificarlo. `build:apk` se niega a buildear si no estás en `main`, si hay cambios sin commitear o si tu `main` no coincide con GitHub.
 
 - La primera vez pregunta si genera el keystore de Android: respondé **Yes**. Expo lo guarda; usá siempre el mismo para poder actualizar la app sin desinstalarla.
 - El build tarda ~10–20 min (en el plan gratis puede haber cola). Podés cerrar la terminal: se sigue haciendo en expo.dev.
