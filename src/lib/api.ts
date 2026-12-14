@@ -2,8 +2,9 @@ import { File } from 'expo-file-system';
 import { supabase, unwrap } from './supabase';
 import { parseScheme } from './reps';
 import { normalizeName, decodeEntities } from './text';
+import { muscleOf, type Muscle } from './muscles';
 import {
-  isBodyweight, mainMetric, records, segmentsOf, streak, summarize, weeks,
+  isBodyweight, mainMetric, records, segmentsOf, streak, summarize, weekStart, weeks,
   type ExerciseSession, type LogRow, type Metric, type PersonalRecord, type SessionRow, type Week,
 } from './stats';
 import type {
@@ -19,7 +20,7 @@ function sortRoutine(r: RoutineWithBlocks): RoutineWithBlocks {
   return r;
 }
 
-async function uid() {
+export async function uid() {
   const { data } = await supabase.auth.getSession();
   const id = data.session?.user.id;
   if (!id) throw new Error('Sesión vencida. Volvé a iniciar sesión.');
@@ -321,7 +322,7 @@ export async function recentSessions(limit = 10) {
 type LogWithTarget = LogRow & { block_exercise: { reps: number[] } | null };
 
 /** Series hechas, con el objetivo de reps (de la serie o, si es vieja, de la rutina). */
-async function doneLogs(exerciseId?: string): Promise<LogRow[]> {
+export async function doneLogs(exerciseId?: string): Promise<LogRow[]> {
   // Supabase devuelve como máximo 1000 filas por consulta: se lee en páginas.
   const PAGE = 1000;
   const rows: LogWithTarget[] = [];
@@ -338,7 +339,7 @@ async function doneLogs(exerciseId?: string): Promise<LogRow[]> {
   }));
 }
 
-async function finishedSessions(): Promise<SessionRow[]> {
+export async function finishedSessions(): Promise<SessionRow[]> {
   return unwrap(await supabase.from('workout_sessions').select('id, started_at, finished_at, block_id, notes')
     .not('finished_at', 'is', null).order('started_at'));
 }
@@ -361,6 +362,10 @@ export type ProgressOverview = {
   totalSessions: number;
   records: (PersonalRecord & { name: string })[];
   groups: { title: string; items: ExerciseOverview[] }[];
+  /** Series por grupo muscular: esta semana y el promedio de las 4 anteriores. */
+  muscles: { muscle: Muscle; week: number; avg: number }[];
+  /** Días entrenados (AAAA-MM-DD, hora local) para el calendario. */
+  days: string[];
 };
 
 export async function progressOverview(): Promise<ProgressOverview> {
@@ -407,6 +412,25 @@ export async function progressOverview(): Promise<ProgressOverview> {
   const rest = [...overview.values()].filter((o) => !used.has(o.exercise.id));
   if (rest.length) groups.push({ title: groups.length ? 'Otros ejercicios' : 'Ejercicios', items: rest });
 
+  // Series por grupo muscular (una serie compuesta cuenta como una).
+  const muscleOfId = new Map(exercises.map((e) => [e.id, muscleOf(e)]));
+  const thisWeek = weekStart(new Date()).getTime();
+  const fourBefore = thisWeek - 28 * 86400_000;
+  const perMuscle = new Map<Muscle, { week: number; prev: number }>();
+  for (const l of logs) {
+    const s = sessionMap.get(l.session_id);
+    if (!s) continue;
+    const t = Date.parse(s.started_at);
+    if (t < fourBefore) continue;
+    const m = muscleOfId.get(l.exercise_id) ?? 'other';
+    const cur = perMuscle.get(m) ?? { week: 0, prev: 0 };
+    if (t >= thisWeek) cur.week++; else cur.prev++;
+    perMuscle.set(m, cur);
+  }
+  const muscles = [...perMuscle.entries()].map(([muscle, v]) => ({ muscle, week: v.week, avg: v.prev / 4 }))
+    .sort((a, b) => b.week - a.week || b.avg - a.avg);
+  const days = [...new Set(sessions.map((s) => localDay(s.started_at)))];
+
   const weeklyTarget = routine?.routine_blocks.filter((b) => b.kind === 'day').length || 3;
   const list = weeks(sessions, volumeBySession, 8);
   const since = Date.now() - 30 * 86400_000;
@@ -417,7 +441,15 @@ export async function progressOverview(): Promise<ProgressOverview> {
     totalSessions: sessions.length,
     records: allRecords.filter((r) => Date.parse(r.date) >= since).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5),
     groups,
+    muscles,
+    days,
   };
+}
+
+/** Fecha local AAAA-MM-DD. */
+export function localDay(iso: string | Date) {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export async function exerciseProgress(exerciseId: string): Promise<{ exercise: Exercise; sessions: ExerciseSession[]; bodyweight: boolean }> {

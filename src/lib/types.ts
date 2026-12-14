@@ -28,6 +28,8 @@ export type Exercise = {
   equipment?: import('./equipment').Equipment | null;
   /** Peso de la barra o del carro, para barra y máquina con discos. */
   bar_weight_kg?: number | null;
+  /** Grupo muscular principal (si falta, se deduce del nombre). */
+  muscle_group?: import('./muscles').Muscle | null;
 };
 
 export type BlockExercise = {

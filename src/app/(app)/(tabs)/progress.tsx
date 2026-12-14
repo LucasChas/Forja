@@ -1,14 +1,18 @@
 import { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { progressOverview, type ExerciseOverview, type ProgressOverview } from '@/lib/api';
 import { formatDelta, formatMetric } from '@/lib/stats';
 import { toUnit, useUnit } from '@/lib/units';
 import { formatInt, shortDate } from '@/lib/text';
-import { Body, Card, Display, Empty, ErrorBox, Label, Loading, PillTabs, PressableScale, Row, Screen } from '@/components/ui';
+import { Body, Button, Card, Display, Empty, ErrorBox, Label, Loading, PillTabs, PressableScale, Row, Screen } from '@/components/ui';
 import { Icon } from '@/components/Icon';
 import { Sparkline, WeeklyBars } from '@/components/ProgressChart';
+import { Heatmap } from '@/components/Heatmap';
+import { MuscleBars, MuscleMap } from '@/components/MuscleMap';
+import { WeeklyShare } from '@/components/WeeklyShare';
+import { exportHistory } from '@/lib/body';
 import { useTheme } from '@/providers/ThemeProvider';
 import { radius, space } from '@/lib/theme';
 
@@ -20,6 +24,8 @@ export default function Progress() {
   const refetch = q.refetch;
   useFocusEffect(useCallback(() => { refetch(); }, [refetch]));
 
+  const { colors } = useTheme();
+  const [exporting, setExporting] = useState(false);
   if (q.isLoading) return <Loading />;
   const data = q.data;
   const empty = !data || data.groups.length === 0;
@@ -32,6 +38,32 @@ export default function Progress() {
       {empty && !q.error ? (
         <Empty title="Sin series todavía" text="Cuando completes series en un entrenamiento, acá vas a ver cómo evoluciona cada ejercicio." />
       ) : null}
+      <PressableScale onPress={() => router.push('/body')} accessibilityRole="button"
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: radius.xl, backgroundColor: colors.block }}>
+        <Icon name="user" color={colors.ink} />
+        <View style={{ flex: 1 }}>
+          <Body weight="semibold">Cuerpo</Body>
+          <Body size={13} color={colors.muted}>Peso, medidas y fotos de progreso</Body>
+        </View>
+        <Icon name="chevronRight" color={colors.muted} size={18} />
+      </PressableScale>
+      {data && !empty ? (
+        <>
+          <Card style={{ gap: 12 }}>
+            <Label>Músculos esta semana</Label>
+            <MuscleMap data={data.muscles} />
+            <MuscleBars data={data.muscles} />
+          </Card>
+          <Card style={{ gap: 10 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Label>Días entrenados</Label>
+              <Body size={13} color={colors.muted}>Últimas 17 semanas</Body>
+            </Row>
+            <Heatmap days={data.days} />
+          </Card>
+          <WeeklyShare data={data} />
+        </>
+      ) : null}
       {data && data.records.length > 0 ? <Records data={data} /> : null}
       {data?.groups.map((g) => (
         <View key={g.title} style={{ gap: space.sm }}>
@@ -39,6 +71,13 @@ export default function Progress() {
           {g.items.map((item) => <ExerciseRow key={item.exercise.id} item={item} />)}
         </View>
       ))}
+      {data && !empty ? (
+        <Button title="Exportar historial (CSV / Excel)" icon="file" variant="soft" size="md" loading={exporting}
+          onPress={async () => {
+            setExporting(true);
+            try { await exportHistory(); } catch (e) { Alert.alert('No se pudo exportar', e instanceof Error ? e.message : String(e)); } finally { setExporting(false); }
+          }} />
+      ) : null}
     </Screen>
   );
 }
