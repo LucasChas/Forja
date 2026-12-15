@@ -1,11 +1,26 @@
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
-import { Stack } from 'expo-router';
+import { AppState, View } from 'react-native';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
+import { Body, Button, Display } from '@/components/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { flush, onFlushed, pendingCount } from '@/lib/outbox';
 import { useTheme } from '@/providers/ThemeProvider';
 import { getProfile } from '@/lib/api';
 import { setUnit } from '@/lib/units';
+
+/** Si una pantalla falla al dibujarse, se muestra esto en vez de cerrar la app. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const { colors } = useTheme();
+  const qc = useQueryClient();
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg, padding: 24, justifyContent: 'center', gap: 16 }}>
+      <Display size={32}>Algo falló</Display>
+      <Body color={colors.muted}>Esta pantalla tuvo un error. Tus datos están a salvo. Probá de nuevo; si sigue pasando, mandanos este mensaje:</Body>
+      <Body size={13} color={colors.muted}>{error.message}</Body>
+      <Button title="Reintentar" onPress={() => { qc.clear(); void retry(); }} />
+    </View>
+  );
+}
 
 export const unstable_settings = { anchor: '(tabs)' };
 

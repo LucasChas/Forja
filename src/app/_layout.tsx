@@ -10,6 +10,7 @@ import {
   InterTight_400Regular, InterTight_500Medium, InterTight_600SemiBold, InterTight_700Bold,
 } from '@expo-google-fonts/inter-tight';
 import { View } from 'react-native';
+import Constants from 'expo-constants';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 import { ThemeProvider, useTheme } from '@/providers/ThemeProvider';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -26,6 +27,9 @@ const queryClient = new QueryClient({
 const persister = globalThis.localStorage
   ? createSyncStoragePersister({ storage: globalThis.localStorage, key: 'forja.query-cache', throttleTime: 2000 })
   : undefined;
+
+// Cada versión de la app descarta la copia guardada por la anterior: los datos pueden cambiar de forma entre versiones.
+const CACHE_VERSION = `${Constants.expoConfig?.version ?? 'dev'}-1`;
 
 const noopPersister = { persistClient: () => {}, restoreClient: () => undefined, removeClient: () => {} };
 
@@ -70,7 +74,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <PersistQueryClientProvider client={queryClient}
-        persistOptions={persister ? { persister, maxAge: WEEK, buster: 'v1.2' } : { persister: noopPersister, maxAge: 0 }}>
+        persistOptions={persister ? { persister, maxAge: WEEK, buster: CACHE_VERSION } : { persister: noopPersister, maxAge: 0 }}>
         <ThemeProvider>
           <AuthProvider>
             <RootNavigator />

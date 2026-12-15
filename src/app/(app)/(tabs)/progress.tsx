@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { progressOverview, type ExerciseOverview, type ProgressOverview } from '@/lib/api';
 import { formatDelta, formatMetric } from '@/lib/stats';
 import { toUnit, useUnit } from '@/lib/units';
-import { formatInt, shortDate } from '@/lib/text';
+import { dayMonth, formatInt, shortDate } from '@/lib/text';
 import { Body, Button, Card, Display, Empty, ErrorBox, Label, Loading, PillTabs, PressableScale, Row, Screen } from '@/components/ui';
 import { Icon } from '@/components/Icon';
 import { Sparkline, WeeklyBars } from '@/components/ProgressChart';
@@ -91,7 +91,7 @@ function Summary({ data }: { data: ProgressOverview }) {
   const thisWeek = data.weeks.at(-1)!;
   const met = data.weeks.map((w) => w.count >= data.weeklyTarget);
   const values = data.weeks.map((w) => (view === 'count' ? w.count : w.volume));
-  const labels = data.weeks.map((w, i) => (i === data.weeks.length - 1 ? 'Hoy' : `${w.start.getDate()}/${w.start.getMonth() + 1}`));
+  const labels = data.weeks.map((w, i) => (i === data.weeks.length - 1 ? 'Hoy' : dayMonth(w.start)));
   const todayIdx = (new Date().getDay() + 6) % 7;
   const metWeeks = met.slice(0, -1).filter(Boolean).length;
 

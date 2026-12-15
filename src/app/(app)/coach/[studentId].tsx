@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { studentOverview } from '@/lib/social';
 import { formatMetric, formatDelta } from '@/lib/stats';
-import { shortDate } from '@/lib/text';
+import { dayMonth, shortDate } from '@/lib/text';
 import { useUnit } from '@/lib/units';
 import { Body, Card, Display, Empty, ErrorBox, IconButton, Label, Loading, Row, Screen } from '@/components/ui';
 import { Sparkline, WeeklyBars } from '@/components/ProgressChart';
@@ -33,7 +33,7 @@ export default function Student() {
           <Card>
             <Label>Entrenamientos por semana</Label>
             <WeeklyBars values={d.weeks.map((w) => w.count)} met={d.weeks.map((w) => w.count >= 3)}
-              labels={d.weeks.map((w, i) => (i === d.weeks.length - 1 ? 'Hoy' : `${w.start.getDate()}/${w.start.getMonth() + 1}`))}
+              labels={d.weeks.map((w, i) => (i === d.weeks.length - 1 ? 'Hoy' : dayMonth(w.start)))}
               label={`Entrenamientos por semana: ${d.weeks.map((w) => w.count).join(', ')}`} />
           </Card>
           <Label style={{ paddingHorizontal: 4 }}>Ejercicios (últimas 12 semanas)</Label>

@@ -44,6 +44,12 @@ export function formatDuration(min: number | null | undefined) {
   return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`;
 }
 
+/** "15/12". Acepta Date o texto: la copia local de las consultas guarda las fechas como texto. */
+export function dayMonth(d: Date | string) {
+  const x = new Date(d);
+  return `${x.getDate()}/${x.getMonth() + 1}`;
+}
+
 export function shortDate(iso: string) {
   return new Date(iso).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' });
 }
