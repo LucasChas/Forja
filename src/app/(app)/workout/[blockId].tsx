@@ -21,7 +21,7 @@ import { parseScheme } from '@/lib/reps';
 import { Body, Button, Display, ErrorBox, Field, IconButton, Label, Loading, PressableScale, Row, Screen } from '@/components/ui';
 import { ExerciseCard } from '@/components/ExerciseCard';
 import { RestPicker, RestTimer } from '@/components/RestTimer';
-import { cancelRestEnd, getRestSeconds, scheduleRestEnd, setRestSeconds } from '@/lib/rest';
+import { cancelRestEnd, getRestSeconds, scheduleRestEnd, setRestSeconds, type NextSet } from '@/lib/rest';
 import { useKeepAwake } from 'expo-keep-awake';
 import { Icon } from '@/components/Icon';
 import { DiffPill } from '@/components/DiffPill';
@@ -85,9 +85,12 @@ export default function Workout() {
   useKeepAwake(); // la pantalla no se apaga mientras entrenás
 
   // Descanso: la cuenta en pantalla y una notificación para cuando no la estás mirando.
-  const changeRest = useCallback((endsAt: number | null) => {
+  // Al sumar o restar segundos se mantiene la próxima serie que ya se había calculado.
+  const nextRef = useRef<NextSet | null>(null);
+  const changeRest = useCallback((endsAt: number | null, next?: NextSet | null) => {
+    if (next !== undefined) nextRef.current = next;
     setRestEndsAt(endsAt);
-    if (endsAt) scheduleRestEnd(endsAt); else cancelRestEnd();
+    if (endsAt) scheduleRestEnd(endsAt, nextRef.current); else cancelRestEnd();
   }, []);
   useEffect(() => () => { cancelRestEnd(); }, []);
   const [ready, setReady] = useState(false);
@@ -259,7 +262,28 @@ export default function Workout() {
     Haptics.impactAsync(done ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
     update(be, index, { done }, true);
     // En una superserie se pasa directo al ejercicio siguiente: el descanso va al cerrar la vuelta.
-    if (done && endsRound(items, items.findIndex((x) => x.id === be.id))) changeRest(restDeadline(restSeconds));
+    if (done && endsRound(items, items.findIndex((x) => x.id === be.id))) {
+      changeRest(restDeadline(restSeconds), nextSet({ ...sets, [be.id]: sets[be.id].map((s, i) => (i === index ? { ...s, done } : s)) }, be.id));
+    }
+  }
+
+  /** La próxima serie sin hacer (primero en este ejercicio, después en los siguientes), para el aviso del descanso. */
+  function nextSet(all: Record<string, SetState[]>, fromId: string): NextSet | null {
+    const start = Math.max(0, items.findIndex((x) => x.id === fromId));
+    for (const be of [...items.slice(start), ...items.slice(0, start)]) {
+      const list = all[be.id] ?? [];
+      const i = list.findIndex((s) => !s.done);
+      if (i < 0) continue;
+      const s = list[i];
+      const eq = gear[be.exercise_id]?.equipment;
+      const perSide = eq === 'barbell' || eq === 'plate_loaded';
+      const reps = s.parts ? s.parts.map((p) => p.reps).join('+') : s.reps;
+      return {
+        exercise: be.exercise.name, set: i + 1, total: list.length, reps,
+        weight: s.kg ? `${s.kg} ${unit}${perSide ? ' por lado' : ''}` : undefined,
+      };
+    }
+    return null;
   }
 
   /** Cambia el ejercicio de hoy (y, si se pide, también en la rutina). */

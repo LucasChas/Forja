@@ -55,34 +55,40 @@ Desde `main` salen los builds. El orden es una propuesta: se puede reordenar seg
 - ✅ Progreso ya no se cierra con datos guardados; si una pantalla falla, muestra "Reintentar".
 - ⏳ Cuentas de Google Play (USD 25) y Apple Developer (USD 99/año), prueba cerrada de 14 días en Play.
 
-## v2.2 — Lanzamiento seguro (antes de abrir la app al público)
-Lo que conviene tener cuando la usen personas que no conocés.
-- **Límite de uso de la IA por usuario** (por ejemplo 20 lecturas o análisis por día), contado en la base desde las Edge Functions. Sin esto, cualquiera puede gastar la cuota de Gemini.
-- **Reporte de errores con Sentry**: saber qué se rompe en teléfonos ajenos, como el cierre de Progreso. Necesita una cuenta y un DSN.
-- **Bienvenida** para usuarios nuevos: 3 pantallas y una rutina de ejemplo para probar sin plan propio.
-- **Recordatorios** opcionales los días de entrenamiento ("Hoy toca Día 2").
-- **Pruebas automáticas** en GitHub Actions: tipado, lint y las pruebas de funciones en cada push a `Develop`.
+## v2.2 — Reloj y mejor entrenamiento
+Prioridad antes de las tiendas. Detalle en [RELOJ.md](RELOJ.md) y [MEJORAS.md](MEJORAS.md).
+- ✅ **Reloj, fase 1**: el descanso avisa 10 s antes y al terminar, con la próxima serie (ejercicio, reps y peso). Llega al Galaxy Watch o al Apple Watch como notificación.
+- **Resumen al terminar** el entrenamiento, con récords y comparación con la última vez.
+- **Agregar o quitar una serie** en el momento.
+- **Aviso de récord** al marcar la serie.
+- **Descanso por ejercicio** (largo en básicos, corto en aislamiento).
+- **Retomar o descartar** una sesión sin terminar, y **detalle de cada sesión** con corrección de series.
+- **Reloj, fase 2**: entrenamientos en **Samsung Health** y pulso del reloj en FORJA (Health Connect). Necesita un build de desarrollo.
 
-## v2.3 — Integraciones del teléfono
-- **Health Connect** (Android) y **Apple Health** (iPhone): peso corporal y entrenamientos.
-- **Widget** con el próximo entrenamiento y la racha (Android e iPhone).
-- **Temporizador en la pantalla bloqueada** (Live Activity en iPhone, notificación fija en Android).
+## v2.3 — Menos fricción y FORJA en la muñeca
+- "Mismo peso en todas", botones +/− para reps y peso, cronómetro de la sesión.
+- Saltear un ejercicio y volver al final.
+- Aviso de fin de mesociclo y duplicar rutina.
+- Unir ejercicios duplicados en la Biblioteca.
+- **Reloj, fase 3**: app de FORJA en Wear OS para marcar series y ver el descanso desde el reloj.
 
-## v2.4 — Entrenamiento avanzado
-- **Mesociclos**: semanas de carga y descarga; la app propone la descarga cuando detecta estancamiento.
-- **Cardio**: tiempo, distancia y ritmo (cinta, bici, remo).
-- **Intervalos / HIIT** con temporizador de trabajo y descanso.
-- **Plantillas de programas** genéricos (full body, torso/pierna, empuje/tirón/pierna) para quien no tiene entrenador.
+## v2.4 — Pulido
+- Historial completo con calendario, Progreso más ordenado y comparación de períodos.
+- Ver el original al lado en la revisión de la importación.
+- Detalle de lo pendiente sin conexión.
+- Guardar los análisis de la IA.
 
-## v2.5 — Entrenadores
-- **Comentarios del entrenador** en cada sesión del alumno.
-- **Panel web para entrenadores** con todos sus alumnos.
-- **Calendario de planes**: programar el plan siguiente para que se active solo.
+## v2.5 — Lanzamiento seguro (antes de abrir la app al público)
+- **Límite de uso de la IA por usuario**, para que nadie gaste la cuota de Gemini.
+- **Sentry** para reporte de errores.
+- **Bienvenida** con una rutina de ejemplo y **recordatorios** los días de entrenamiento.
+- **Pruebas automáticas** en GitHub Actions.
+- Publicación en Google Play y App Store ([PLAY.md](PLAY.md), [APPSTORE.md](APPSTORE.md)).
 
-## v3.0 — FORJA Pro (opcional)
-Para cubrir el costo de la IA y los servidores si la app crece.
-- Suscripción con compras dentro de la app (Google Play y App Store, vía RevenueCat).
-- Gratis: todo lo de hoy con un límite de IA. Pro: IA sin límite, más alumnos en modo entrenador y exportar a PDF.
-- Versión en **inglés** para publicar fuera de Latinoamérica.
+## Más adelante
+- **Entrenadores**: revisar el flujo para que sea más usable (comentarios en las sesiones, panel web, planes programados).
+- **Entrenamiento avanzado**: mesociclos con descarga automática, cardio, intervalos y plantillas de programas.
+- **Apple Watch**: Apple Health y app propia en el reloj.
+- **FORJA Pro** (opcional): suscripción para cubrir la IA y versión en inglés.
 
 Para pasar todo a producción: [DESPLIEGUE.md](DESPLIEGUE.md).

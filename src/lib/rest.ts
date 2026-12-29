@@ -6,6 +6,9 @@ import * as Notifications from 'expo-notifications';
 export const REST_OPTIONS = [60, 90, 120, 180] as const;
 const KEY = 'forja.rest';
 const CHANNEL = 'rest';
+const WARN_CHANNEL = 'rest-warn';
+/** Aviso previo: unos segundos antes de terminar el descanso, una vibración corta (en el reloj, un toque en la muñeca). */
+const WARN_BEFORE = 10;
 
 export function getRestSeconds(): number {
   const v = Number(globalThis.localStorage?.getItem(KEY));
@@ -17,10 +20,12 @@ export function setRestSeconds(s: number) {
 
 export const formatRest = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-// Con la app abierta avisa la propia pantalla (vibración); la notificación es para cuando no la estás mirando.
+// Con la app abierta avisa la propia pantalla (vibración), así que no hay cartel ni sonido.
+// Igual queda en la lista de notificaciones: es lo que el teléfono reenvía al reloj
+// (mientras entrenás la app está abierta, con la pantalla siempre encendida).
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false }),
+    handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
   });
 }
 
@@ -35,6 +40,13 @@ function prepare() {
         vibrationPattern: [0, 400, 200, 400],
         sound: 'default',
       });
+      await Notifications.setNotificationChannelAsync(WARN_CHANNEL, {
+        name: 'Aviso antes de terminar el descanso',
+        // eslint-disable-next-line import/namespace -- el enum existe; el plugin no lo ve en el re-export
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 150],
+        sound: null,
+      });
     }
     const current = await Notifications.getPermissionsAsync();
     if (current.granted) return true;
@@ -44,23 +56,43 @@ function prepare() {
   return ready;
 }
 
-let scheduled: string | null = null;
+let scheduled: string[] = [];
 
-/** Programa el aviso de fin de descanso (reemplaza el anterior). */
-export async function scheduleRestEnd(endsAt: number) {
+/** Lo que viene después del descanso, para leerlo en la notificación (o en el reloj) sin mirar el teléfono. */
+export type NextSet = { exercise: string; set: number; total: number; reps: string; weight?: string };
+
+export function nextSetText(n: NextSet | null | undefined) {
+  if (!n) return 'A la próxima serie 💪';
+  const what = [`${n.reps} reps`, n.weight].filter(Boolean).join(' × ');
+  return `${n.exercise} · serie ${n.set} de ${n.total}${what ? ` · ${what}` : ''}`;
+}
+
+/** Programa los avisos del descanso (reemplaza los anteriores): uno 10 s antes y otro al terminar. */
+export async function scheduleRestEnd(endsAt: number, next?: NextSet | null) {
   if (Platform.OS === 'web') return;
   await cancelRestEnd();
   if (!(await prepare())) return;
   const seconds = Math.max(1, Math.round((endsAt - Date.now()) / 1000));
-  scheduled = await Notifications.scheduleNotificationAsync({
-    content: { title: 'Terminó el descanso', body: 'A la próxima serie 💪', sound: 'default' },
-    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds, channelId: CHANNEL },
-  }).catch(() => null);
+  const body = nextSetText(next);
+  const ids = await Promise.all([
+    seconds > WARN_BEFORE * 2
+      ? Notifications.scheduleNotificationAsync({
+        content: { title: `Quedan ${WARN_BEFORE} s de descanso`, body },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: seconds - WARN_BEFORE, channelId: WARN_CHANNEL },
+      }).catch(() => null)
+      : null,
+    Notifications.scheduleNotificationAsync({
+      content: { title: 'Terminó el descanso', body, sound: 'default' },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds, channelId: CHANNEL },
+    }).catch(() => null),
+  ]);
+  scheduled = ids.filter((x): x is string => !!x);
 }
 
 export async function cancelRestEnd() {
-  if (Platform.OS === 'web' || !scheduled) return;
-  const id = scheduled;
-  scheduled = null;
-  await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+  if (Platform.OS === 'web' || !scheduled.length) return;
+  const ids = scheduled;
+  scheduled = [];
+  // Solo se cancelan los pendientes: uno ya mostrado (en el teléfono o el reloj) se deja ver.
+  await Promise.all(ids.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => {})));
 }
