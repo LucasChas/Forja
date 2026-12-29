@@ -3,6 +3,7 @@ import { supabase, unwrap } from './supabase';
 import { parseScheme } from './reps';
 import { normalizeName, decodeEntities } from './text';
 import { muscleOf, type Muscle } from './muscles';
+import { ensureAiConsent } from './aiConsent';
 import {
   isBodyweight, mainMetric, records, segmentsOf, streak, summarize, weekStart, weeks,
   type ExerciseSession, type LogRow, type Metric, type PersonalRecord, type SessionRow, type Week,
@@ -186,6 +187,7 @@ export function extractVideoId(input: string): string | null {
 
 // Importación con IA --------------------------------------------------------------
 export async function uploadAndParse(file: { uri: string; name: string; mimeType: string }) {
+  await ensureAiConsent(); // antes de subir el archivo
   const userId = await uid();
   const ext = ({ 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' } as Record<string, string>)[file.mimeType] ?? 'jpg';
   const path = `${userId}/${Date.now()}.${ext}`;
@@ -199,6 +201,7 @@ export async function uploadAndParse(file: { uri: string; name: string; mimeType
 
 /** Lee (o vuelve a leer) un archivo ya subido. instructions: aclaraciones del usuario para la IA. */
 export async function parseJob(jobId: string, instructions?: string): Promise<AiRoutine> {
+  await ensureAiConsent();
   const { data, error } = await supabase.functions.invoke('parse-routine', { body: { job_id: jobId, instructions } });
   if (error) {
     let detail = error.message;
@@ -208,7 +211,9 @@ export async function parseJob(jobId: string, instructions?: string): Promise<Ai
   return data.result as AiRoutine;
 }
 
+/** Llama a una función de IA (parse-routine o ai-coach): siempre con el permiso del usuario. */
 async function invoke<T>(fn: string, body: Record<string, unknown>): Promise<T> {
+  await ensureAiConsent();
   const { data, error } = await supabase.functions.invoke(fn, { body });
   if (error) {
     let detail = error.message;

@@ -2,16 +2,19 @@
   "expo": {
     "name": "FORJA",
     "slug": "forja",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.forja.app",
-      "supportsTablet": true,
+      "supportsTablet": false,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "infoPlist": {
-        "NSCameraUsageDescription": "FORJA usa la cámara para fotografiar tu plan de entrenamiento.",
-        "NSPhotoLibraryUsageDescription": "FORJA accede a tus fotos para importar tu plan de entrenamiento."
+        "NSCameraUsageDescription": "FORJA usa la cámara para fotografiar tu plan de entrenamiento y sacar tus fotos de progreso.",
+        "NSPhotoLibraryUsageDescription": "FORJA accede a tus fotos para importar tu plan de entrenamiento y elegir tus fotos de progreso."
       }
     },
     "android": {
@@ -23,7 +26,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": [
+      "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ]
     },
@@ -39,8 +42,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "FORJA accede a tus fotos para importar tu plan de entrenamiento.",
-          "cameraPermission": "FORJA usa la cámara para fotografiar tu plan de entrenamiento."
+          "photosPermission": "FORJA accede a tus fotos para importar tu plan de entrenamiento y elegir tus fotos de progreso.",
+          "cameraPermission": "FORJA usa la cámara para fotografiar tu plan de entrenamiento y sacar tus fotos de progreso.",
+          "microphonePermission": false
         }
       ],
       [

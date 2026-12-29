@@ -46,10 +46,43 @@ Desde `main` salen los builds. El orden es una propuesta: se puede reordenar seg
 - ✅ **Compartir rutina** por link.
 - ✅ **Modo entrenador**: vínculo por código, ver el progreso del alumno y mandarle planes.
 
-## v2.1 — Próximo
-- Widget de Android con el próximo entrenamiento y la racha (necesita módulo nativo).
-- Integración con **Health Connect** (peso y pasos).
-- Reporte de errores con Sentry (necesita un DSN).
-- App Store (iPhone).
+## v2.1 — Tiendas ✅ (código listo; falta crear las cuentas)
+- ✅ **Permiso para la IA**: aviso la primera vez y opción en Perfil → Funciones con IA. Sin permiso no se envía nada a Gemini.
+- ✅ Textos de permisos de cámara y fotos que explican los dos usos; micrófono bloqueado.
+- ✅ Solo iPhone (sin iPad) y cifrado declarado para Apple.
+- ✅ `npm run build:ios`, `npm run submit:ios` y `npm run submit:play`. `npm run update` ahora publica para Android y iPhone.
+- ✅ Página de soporte y guía [APPSTORE.md](APPSTORE.md).
+- ✅ Progreso ya no se cierra con datos guardados; si una pantalla falla, muestra "Reintentar".
+- ⏳ Cuentas de Google Play (USD 25) y Apple Developer (USD 99/año), prueba cerrada de 14 días en Play.
+
+## v2.2 — Lanzamiento seguro (antes de abrir la app al público)
+Lo que conviene tener cuando la usen personas que no conocés.
+- **Límite de uso de la IA por usuario** (por ejemplo 20 lecturas o análisis por día), contado en la base desde las Edge Functions. Sin esto, cualquiera puede gastar la cuota de Gemini.
+- **Reporte de errores con Sentry**: saber qué se rompe en teléfonos ajenos, como el cierre de Progreso. Necesita una cuenta y un DSN.
+- **Bienvenida** para usuarios nuevos: 3 pantallas y una rutina de ejemplo para probar sin plan propio.
+- **Recordatorios** opcionales los días de entrenamiento ("Hoy toca Día 2").
+- **Pruebas automáticas** en GitHub Actions: tipado, lint y las pruebas de funciones en cada push a `Develop`.
+
+## v2.3 — Integraciones del teléfono
+- **Health Connect** (Android) y **Apple Health** (iPhone): peso corporal y entrenamientos.
+- **Widget** con el próximo entrenamiento y la racha (Android e iPhone).
+- **Temporizador en la pantalla bloqueada** (Live Activity en iPhone, notificación fija en Android).
+
+## v2.4 — Entrenamiento avanzado
+- **Mesociclos**: semanas de carga y descarga; la app propone la descarga cuando detecta estancamiento.
+- **Cardio**: tiempo, distancia y ritmo (cinta, bici, remo).
+- **Intervalos / HIIT** con temporizador de trabajo y descanso.
+- **Plantillas de programas** genéricos (full body, torso/pierna, empuje/tirón/pierna) para quien no tiene entrenador.
+
+## v2.5 — Entrenadores
+- **Comentarios del entrenador** en cada sesión del alumno.
+- **Panel web para entrenadores** con todos sus alumnos.
+- **Calendario de planes**: programar el plan siguiente para que se active solo.
+
+## v3.0 — FORJA Pro (opcional)
+Para cubrir el costo de la IA y los servidores si la app crece.
+- Suscripción con compras dentro de la app (Google Play y App Store, vía RevenueCat).
+- Gratis: todo lo de hoy con un límite de IA. Pro: IA sin límite, más alumnos en modo entrenador y exportar a PDF.
+- Versión en **inglés** para publicar fuera de Latinoamérica.
 
 Para pasar todo a producción: [DESPLIEGUE.md](DESPLIEGUE.md).

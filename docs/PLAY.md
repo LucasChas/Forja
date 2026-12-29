@@ -6,7 +6,9 @@ Esta guía es para cuando quieras publicar en la tienda. Para instalar el APK en
 
 - Perfil de build `production` en `eas.json`: genera un **AAB**, el formato que pide Play, y sube el número de versión solo.
 - **Eliminar cuenta** desde la app (Perfil → Eliminar cuenta) y página web con instrucciones. Play exige las dos.
-- **Política de privacidad** publicada en GitHub Pages.
+- **Política de privacidad** y **página de soporte** publicadas en GitHub Pages.
+- **Permiso para la IA**: la app pide permiso antes de mandar datos a Google Gemini y se puede desactivar en Perfil.
+- Sin permisos de más: el micrófono está bloqueado.
 - Ícono, nombre e id del paquete `com.forja.app`.
 
 ## 1. Cuenta de desarrollador
@@ -62,10 +64,10 @@ Al terminar, EAS te da un link para descargar el `.aab`.
 Hay dos formas:
 
 - **A mano:** Play Console → Pruebas → Prueba cerrada (o Producción) → Crear versión → subí el `.aab` → notas de la versión → Revisar → Publicar.
-- **Con EAS Submit** (recomendado de la segunda versión en adelante):
+- **Con EAS Submit** (recomendado de la segunda versión en adelante). Google exige que la **primera** versión se suba a mano.
   1. En Google Cloud, creá una *service account* con acceso a la Play Console y descargá la clave JSON. EAS explica los pasos en <https://docs.expo.dev/submit/android/>.
-  2. Guardá el JSON **fuera del repo**. No lo commitees nunca.
-  3. Corré `npx eas submit --platform android --latest` y elegí el JSON cuando te lo pida.
+  2. Guardala con el nombre `forja-play-key.json` en la carpeta **que contiene** el proyecto (al lado de `Forja/`, no adentro). Así nunca entra al repo; igual el `.gitignore` la bloquea.
+  3. Desde `main`: `npm run submit:play`. Sube el último AAB a **Prueba interna** como borrador; lo pasás a cerrada o producción desde la consola.
 
 ## 5. Actualizaciones
 
@@ -74,5 +76,5 @@ Hay dos formas:
 
 ## Pendiente para versiones futuras
 
-- **Widget de Android** e **integración con Health Connect**. Las dos necesitan código nativo propio (un módulo y un plugin de configuración), y no se pueden probar sin un teléfono real y un build nativo. Quedan para la v2.1 para no arriesgar el build actual.
-- **App Store** (iPhone): necesita cuenta de Apple Developer (USD 99/año) y un build de iOS con `eas build -p ios`.
+- **Widget de Android** e **integración con Health Connect**. Las dos necesitan código nativo propio (un módulo y un plugin de configuración), y no se pueden probar sin un teléfono real y un build nativo. Están en el [plan de releases](ROADMAP.md).
+- **App Store** (iPhone): ver [APPSTORE.md](APPSTORE.md).

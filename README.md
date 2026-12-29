@@ -73,6 +73,7 @@ npx expo-doctor      # chequeo de dependencias y configuración
 ## Build y releases
 
 - Generar el APK para Android: [docs/BUILD.md](docs/BUILD.md)
+- Publicar en las tiendas: [docs/PLAY.md](docs/PLAY.md) (Google Play) y [docs/APPSTORE.md](docs/APPSTORE.md) (App Store)
 - Plan de próximas versiones: [docs/ROADMAP.md](docs/ROADMAP.md)
 - Desarrollo (Supabase local) vs producción: [docs/ENTORNOS.md](docs/ENTORNOS.md)
 - Ramas: se trabaja en `Develop`; `main` es la rama productiva de la que salen los builds.

@@ -2,6 +2,9 @@
 // y al día con GitHub. Siempre contra el Supabase de PRODUCCIÓN (variables de EAS, no tu .env).
 //   npm run build:apk   → APK para instalar en el teléfono
 //   npm run build:play  → AAB para Google Play
+//   npm run build:ios   → build de iPhone para App Store / TestFlight
+//   npm run submit:play → sube el último AAB a Google Play (prueba interna, como borrador)
+//   npm run submit:ios  → sube el último build de iPhone a App Store Connect (TestFlight)
 //   npm run update      → actualización sin reinstalar (solo cambios de pantallas y lógica, no nativos)
 import { execSync, spawnSync } from 'node:child_process';
 
@@ -26,7 +29,14 @@ let args;
 if (mode === 'update') {
   const message = git('log -1 --pretty=%s');
   console.log(`✔ main al día. Publicando actualización: "${message}"\n`);
-  args = ['update', '--channel', 'production', '--environment', 'production', '--platform', 'android', '--message', JSON.stringify(message)];
+  args = ['update', '--channel', 'production', '--environment', 'production', '--platform', 'all', '--message', JSON.stringify(message)];
+} else if (mode === 'submit-play' || mode === 'submit-ios') {
+  const platform = mode === 'submit-ios' ? 'ios' : 'android';
+  console.log(`✔ main al día. Subiendo el último build de ${platform} a la tienda.\n`);
+  args = ['submit', '--platform', platform, '--profile', 'production', '--latest'];
+} else if (mode === 'ios') {
+  console.log('✔ main al día. Build de iPhone "production".\n');
+  args = ['build', '--platform', 'ios', '--profile', 'production'];
 } else {
   const profile = mode === 'play' ? 'production' : 'apk';
   console.log(`✔ main al día. Build "${profile}".\n`);

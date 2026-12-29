@@ -6,6 +6,7 @@ import { router, useFocusEffect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { deleteAccount } from '@/lib/social';
 import { PRIVACY_URL } from '@/lib/env';
+import { AI_CONSENT_TEXT, ensureAiConsent, setAiConsent, useAiConsent } from '@/lib/aiConsent';
 import * as Haptics from 'expo-haptics';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getProfile, getProfileStats, updateProfile } from '@/lib/api';
@@ -192,6 +193,8 @@ export default function Profile() {
         <Divider />
         <Row icon="chart" title="Cuerpo: peso, medidas y fotos" onPress={() => router.push('/body')} />
         <Divider />
+        <AiConsentRow />
+        <Divider />
         <Row icon="shield" title="Política de privacidad" onPress={() => { void WebBrowser.openBrowserAsync(PRIVACY_URL); }} />
       </Section>
 
@@ -214,6 +217,21 @@ export default function Profile() {
 }
 
 // Piezas -------------------------------------------------------------------------------
+
+function AiConsentRow() {
+  const on = useAiConsent();
+  return (
+    <Row icon="sparkle" title="Funciones con IA" value={on ? 'Permitidas · usan Google Gemini' : 'Desactivadas'}
+      action={on ? 'Desactivar' : 'Activar'}
+      onPress={() => {
+        if (!on) { ensureAiConsent().catch(() => {}); return; }
+        Alert.alert('Desactivar funciones con IA', `${AI_CONSENT_TEXT}\n\nSi las desactivás, no se envía nada a la IA hasta que vuelvas a permitirlo.`, [
+          { text: 'Cancelar', style: 'cancel' },
+          { text: 'Desactivar', style: 'destructive', onPress: () => setAiConsent(false) },
+        ]);
+      }} />
+  );
+}
 
 function Section({ title, children, padded }: { title?: string; children: ReactNode; padded?: boolean }) {
   const { colors } = useTheme();

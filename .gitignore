@@ -42,3 +42,10 @@ yarn-error.*
 
 # secretos locales
 .env
+
+# Claves de las tiendas: nunca al repo
+*play-key*.json
+*service-account*.json
+*.p8
+*.p12
+*.mobileprovision

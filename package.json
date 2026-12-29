@@ -51,6 +51,9 @@
     "lint": "expo lint",
     "build:apk": "node scripts/build.mjs apk",
     "build:play": "node scripts/build.mjs play",
+    "build:ios": "node scripts/build.mjs ios",
+    "submit:play": "node scripts/build.mjs submit-play",
+    "submit:ios": "node scripts/build.mjs submit-ios",
     "update": "node scripts/build.mjs update"
   },
   "private": true
