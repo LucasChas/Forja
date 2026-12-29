@@ -19,7 +19,7 @@ El reloj muestra las notificaciones del teléfono. Ahora el descanso avisa dos v
 - **10 s antes de terminar**: una vibración corta, con la próxima serie.
 - **Al terminar**: vibración larga, con la próxima serie, por ejemplo `Press de banca · serie 3 de 4 · 10 reps × 30 kg por lado`.
 
-En el reloj se lee qué viene sin mirar el teléfono. Llega con `npm run update` (no necesita APK nuevo).
+En el reloj se lee qué viene sin mirar el teléfono. No usa código nativo, pero como la versión ya pasó a 2.1.0 (cambios para las tiendas), llega al teléfono con el próximo APK (`npm run build:apk` desde `main`). En local se prueba con `npm start`.
 
 **Lo que tenés que configurar una vez** en el teléfono:
 1. App **Galaxy Wearable** → Ajustes del reloj → **Notificaciones** → activá **FORJA**.
