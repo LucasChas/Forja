@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Alert, Switch, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,7 +13,7 @@ import { cached, enqueue, flush, getLocalOpen, newId, pendingCount, pendingNotes
 import { EQUIPMENT, baseOf, equipmentOf, sideFromTotal, totalFromSide, type Equipment } from '@/lib/equipment';
 import { EquipmentPicker } from '@/components/EquipmentPicker';
 import { PlateCalculator } from '@/components/PlateCalculator';
-import { formatSet, parseDecimal } from '@/lib/text';
+import { formatKg, formatSet, parseDecimal } from '@/lib/text';
 import { fmtW, fromUnit, unitColumn, useUnit } from '@/lib/units';
 import { repsDiff } from '@/lib/stats';
 import { suggest, warmupSets } from '@/lib/progression';
@@ -21,10 +21,11 @@ import { parseScheme } from '@/lib/reps';
 import { Body, Button, Display, ErrorBox, Field, IconButton, Label, Loading, PressableScale, Row, Screen } from '@/components/ui';
 import { ExerciseCard } from '@/components/ExerciseCard';
 import { RestPicker, RestTimer } from '@/components/RestTimer';
-import { cancelRestEnd, getRestSeconds, scheduleRestEnd, setRestSeconds, type NextSet } from '@/lib/rest';
+import { cancelRestEnd, getRestSeconds, nextSetText, scheduleRestEnd, setRestSeconds, type NextSet } from '@/lib/rest';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useWatchSettings } from '@/lib/watch';
 import { writeWorkout } from '@/lib/health';
+import { onWatchMessage, setWatchState } from 'forja-wear';
 import { Icon } from '@/components/Icon';
 import { DiffPill } from '@/components/DiffPill';
 import { useTheme } from '@/providers/ThemeProvider';
@@ -38,6 +39,8 @@ type SetState = { reps: string; kg: string; done: boolean; parts?: PartState[]; 
 type Gear = { equipment: Equipment; base: number };
 
 const restDeadline = (seconds: number) => Date.now() + seconds * 1000;
+/** Suma o resta segundos al descanso (como mínimo queda 1 s). */
+const shiftRest = (endsAt: number, seconds: number) => Math.max(Date.now() + 1000, endsAt + seconds * 1000);
 
 const QUICK_NOTES = ['Me sentí fuerte', 'Dormí mal', 'Con molestias', 'Poco tiempo', 'Máquina ocupada'];
 
@@ -267,14 +270,15 @@ export default function Workout() {
     }
   }
 
-  function toggleDone(be: BlockExercise, index: number) {
+  /** Marca o desmarca una serie. patch: reps o peso que llegan del reloj. */
+  function toggleDone(be: BlockExercise, index: number, patch: Partial<SetState> = {}) {
     const cur = sets[be.id][index];
     const done = !cur.done;
     Haptics.impactAsync(done ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
-    update(be, index, { done }, true);
+    update(be, index, { ...patch, done }, true);
     // En una superserie se pasa directo al ejercicio siguiente: el descanso va al cerrar la vuelta.
     if (done && endsRound(items, items.findIndex((x) => x.id === be.id))) {
-      changeRest(restDeadline(restSeconds), nextSet({ ...sets, [be.id]: sets[be.id].map((s, i) => (i === index ? { ...s, done } : s)) }, be.id));
+      changeRest(restDeadline(restSeconds), nextSet({ ...sets, [be.id]: sets[be.id].map((s, i) => (i === index ? { ...s, ...patch, done } : s)) }, be.id));
     }
   }
 
@@ -381,6 +385,56 @@ export default function Workout() {
     const i = list.findIndex((x) => !x.done);
     return i === -1 ? list.length - 1 : i;
   };
+
+  // Reloj (app de FORJA en Wear OS): se le manda el estado y se escuchan sus acciones.
+  // En Expo Go no hay módulo y esto no hace nada.
+  const watchState = buildWatchState();
+  const watchJson = JSON.stringify(watchState);
+  useEffect(() => { if (ready) void setWatchState(JSON.parse(watchJson)); }, [watchJson, ready]);
+  useEffect(() => () => { void setWatchState({ v: 1, active: false }); }, []);
+  const onWatch = useEffectEvent((path: string, data: unknown) => {
+    const a = (data ?? {}) as { type?: string; beId?: string; set?: number; reps?: number; weight?: number; delta?: number };
+    if (path === '/forja/hello') return void setWatchState(watchState);
+    if (path !== '/forja/action') return;
+    if (a.type === 'done' && a.beId && a.set) {
+      const be = items.find((x) => x.id === a.beId);
+      const cur = be ? sets[be.id]?.[a.set - 1] : undefined;
+      if (!be || !cur || cur.done) return;
+      const patch: Partial<SetState> = {};
+      if (!cur.parts && a.reps != null) patch.reps = String(a.reps);
+      if (!cur.parts && a.weight != null) patch.kg = a.weight ? formatKg(a.weight) : '';
+      toggleDone(be, a.set - 1, patch);
+    } else if (a.type === 'skipRest') {
+      changeRest(null);
+    } else if (a.type === 'rest' && restEndsAt) {
+      changeRest(shiftRest(restEndsAt, a.delta ?? 15));
+    }
+  });
+  useEffect(() => onWatchMessage((path, data) => onWatch(path, data)), []);
+
+  /** Lo que muestra el reloj: la serie que toca, el descanso y lo que sigue. */
+  function buildWatchState() {
+    const next = nextSet(sets, items[0]?.id ?? '');
+    let current = null;
+    for (const be of items) {
+      const list = sets[be.id] ?? [];
+      const i = list.findIndex((x) => !x.done);
+      if (i < 0) continue;
+      const st = list[i];
+      const eq = gear[be.exercise_id]?.equipment;
+      current = {
+        beId: be.id, exercise: be.exercise.name, set: i + 1, total: list.length,
+        reps: st.parts ? null : Number(st.reps) || 0, repsText: st.parts ? st.parts.map((x) => x.reps).join('+') : st.reps,
+        weight: parseDecimal(st.kg) ?? 0, unit, perSide: eq === 'barbell' || eq === 'plate_loaded', compound: !!st.parts,
+      };
+      break;
+    }
+    const all = Object.values(sets).flat();
+    return {
+      v: 1, active: true, block: block.data?.name ?? '', current, restEndsAt, next: nextSetText(next),
+      done: all.filter((x) => x.done).length, totalSets: all.length,
+    };
+  }
 
   if (block.isLoading || (block.data && !ready)) return <Loading />;
   if (!block.data) return <Screen><ErrorBox error={block.error ?? 'Bloque no encontrado'} onRetry={block.refetch} /></Screen>;

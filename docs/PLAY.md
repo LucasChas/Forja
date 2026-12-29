@@ -40,6 +40,9 @@ Esta guía es para cuando quieras publicar en la tienda. Para instalar el APK en
 | Fotos (progreso) | Sí | No | Funcionalidad de la app | No |
 | Estado físico (peso, medidas, entrenamientos) | Sí | No* | Funcionalidad de la app | No |
 | Archivos (plan importado) | Sí | No* | Funcionalidad de la app | No |
+| Salud: frecuencia cardíaca, calorías (Health Connect) | No** | No | Funcionalidad de la app | No |
+
+\*\* Se leen y se muestran en el teléfono, no salen del equipo. Igual hay que completar la **declaración de permisos de Health Connect** en Play Console (Contenido de la app → Permisos de salud): para cada permiso (`READ/WRITE_EXERCISE`, `READ_HEART_RATE`, `READ_ACTIVE_CALORIES_BURNED`, `READ/WRITE_WEIGHT`) se explica que es para registrar entrenamientos y mostrar el pulso de cada sesión. Google lo revisa a mano y puede tardar unos días.
 
 \* Google Gemini procesa los planes y resúmenes cuando usás la IA. En Play eso cuenta como "proveedor de servicios", no como "compartir".
 
@@ -76,5 +79,6 @@ Hay dos formas:
 
 ## Pendiente para versiones futuras
 
-- **Widget de Android** e **integración con Health Connect**. Las dos necesitan código nativo propio (un módulo y un plugin de configuración), y no se pueden probar sin un teléfono real y un build nativo. Están en el [plan de releases](ROADMAP.md).
+- **Widget de Android**: necesita código nativo propio. Está en el [plan de releases](ROADMAP.md).
+- **App del reloj (Wear OS)**: se publica en la misma ficha agregando el formato *Wear OS* (Configuración avanzada → Formatos), con capturas redondas. Ver [RELOJ.md](RELOJ.md).
 - **App Store** (iPhone): ver [APPSTORE.md](APPSTORE.md).

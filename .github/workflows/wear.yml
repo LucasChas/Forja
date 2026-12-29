@@ -1,0 +1,52 @@
+# Compila la app de FORJA para el reloj (Wear OS) en la nube: no hace falta Android Studio.
+# El APK queda en la pestaña Actions → la última ejecución → Artifacts → "forja-reloj".
+name: App del reloj (Wear OS)
+
+on:
+  push:
+    branches: [Develop, main]
+    paths: ['wear/**', '.github/workflows/wear.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      # El reloj y el teléfono tienen que estar firmados con la MISMA clave (la de EAS).
+      # Sin los secretos se firma con una clave de prueba: compila, pero no habla con FORJA del teléfono.
+      - name: Preparar la firma
+        env:
+          KEYSTORE_B64: ${{ secrets.FORJA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/forja.jks"
+            echo "FORJA_KEYSTORE_PATH=$RUNNER_TEMP/forja.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Falta el secreto FORJA_KEYSTORE_BASE64: el APK del reloj se firma con una clave de prueba y no va a poder hablar con la app del teléfono. Ver docs/RELOJ.md."
+          fi
+
+      - name: Compilar
+        working-directory: wear
+        env:
+          FORJA_KEYSTORE_PASSWORD: ${{ secrets.FORJA_KEYSTORE_PASSWORD }}
+          FORJA_KEY_ALIAS: ${{ secrets.FORJA_KEY_ALIAS }}
+          FORJA_KEY_PASSWORD: ${{ secrets.FORJA_KEY_PASSWORD }}
+          FORJA_WEAR_VERSION_CODE: ${{ github.run_number }}
+        run: gradle assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forja-reloj
+          path: wear/app/build/outputs/apk/release/*.apk
+          retention-days: 30

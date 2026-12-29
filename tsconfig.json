@@ -5,10 +5,14 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "forja-wear": [
+        "./modules/forja-wear/src"
       ]
     }
   },
   "exclude": [
-    "supabase/functions"
+    "supabase/functions",
+    "wear"
   ]
 }

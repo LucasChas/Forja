@@ -49,3 +49,11 @@ yarn-error.*
 *.p8
 *.p12
 *.mobileprovision
+
+# App del reloj (Gradle)
+wear/.gradle/
+wear/build/
+wear/app/build/
+wear/local.properties
+*.jks
+*.keystore

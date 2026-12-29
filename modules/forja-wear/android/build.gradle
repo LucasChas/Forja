@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.forja'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.forjawear"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  // Data Layer de Wear OS: mensajes y datos entre el teléfono y el reloj.
+  implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+}

@@ -143,6 +143,7 @@ function HealthSection() {
   const status = useHealthStatus();
   useFocusEffect(useCallback(() => { void refreshHealth(); }, []));
   const text: Record<string, string> = {
+    unsupported: 'Health Connect es de Android. En este equipo no está disponible.',
     'expo-go': 'Disponible en la app instalada (APK o tienda). Expo Go no trae el módulo de Health Connect, así que acá no se puede conectar.',
     missing: 'Falta Health Connect o hay que actualizarlo. En Android 14 o más viene incluido (Ajustes → Seguridad y privacidad → Health Connect); en versiones anteriores se instala desde Play Store.',
     off: 'Conectalo para que cada entrenamiento aparezca en Samsung Health y ver en FORJA el pulso que midió el reloj.',

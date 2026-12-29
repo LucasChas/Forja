@@ -41,67 +41,75 @@ En el reloj se lee qué viene sin mirar el teléfono. No usa código nativo, per
 
 **Límite:** desde el reloj solo se lee; no se puede marcar la serie. Para eso es la fase 3.
 
-### Fase 2 · Samsung Health (vía Health Connect)
+### Fase 2 · Samsung Health (vía Health Connect) ✅ (programada, falta probar en el teléfono)
 
-Samsung Health y Google comparten datos por **Health Connect**. Con eso:
-- **Cada entrenamiento de FORJA aparece en Samsung Health** como "Entrenamiento de fuerza", con su duración. Suma a tus objetivos de actividad.
-- **Pulso del reloj en FORJA**: al terminar, FORJA lee de Health Connect el pulso que midió el reloj durante esa sesión y muestra promedio, máximo y calorías en el resumen y en el historial.
-- **Peso corporal sincronizado**: el que cargás en una balanza o en Samsung Health aparece en Cuerpo, y al revés.
+Samsung Health y Google comparten datos por **Health Connect**. Lo que ya hace FORJA:
+- **Cada entrenamiento terminado se guarda en Health Connect** como "Entrenamiento de fuerza" con su duración, y aparece en Samsung Health. No se duplica si se vuelve a guardar.
+- **Pulso del reloj**: en el detalle de cada entrenamiento (Historial → tocar uno) se ve el pulso promedio, el máximo y las kcal activas que midió el reloj en ese rato.
+- **Peso**: el que anotás en Cuerpo se manda a Samsung Health, y con "Traer pesos de Samsung Health" se importan los de la balanza o el reloj (últimos 90 días).
+- **Perfil → Reloj**: tarjeta "Samsung Health y Health Connect" para conectar, ver permisos y desconectar.
 
-Qué hace falta:
-- Librería `react-native-health-connect` con su plugin de Expo, y una pantalla de "por qué pedimos estos permisos" (Android la exige).
-- **Build de desarrollo** (ver abajo): Expo Go no puede cargar módulos nativos.
-- Teléfono con Android 14 o más (Health Connect viene incluido); en Android 9 a 13 se instala la app Health Connect.
-- En Samsung Health → Ajustes → Health Connect: permitir que comparta pulso y peso.
-- Para Play, más adelante: el formulario de **permisos de salud** de la Play Console y la política de privacidad actualizada. Google lo revisa a mano.
-- Se descarta el SDK propio de Samsung Health: pide un acuerdo de socio con Samsung. Health Connect es el camino recomendado.
+Código: `src/lib/health.ts` (carga la librería solo si existe, así Expo Go y iPhone no se rompen), `src/components/HeartCard.tsx`, `src/components/HealthImport.tsx`. En `app.json`: plugin `react-native-health-connect`, permisos de salud y `minSdkVersion 26`.
 
-Estimado: 1 a 2 semanas.
+Para probarla:
+1. Generar el APK nuevo: `npm run build:apk` (desde `main`, cuando se pase a producción) o un build de prueba desde `Develop`.
+2. En el S24 Ultra: FORJA → Perfil → Reloj → **Conectar** y aceptar los permisos.
+3. En Samsung Health → Ajustes → **Health Connect** → permitir que comparta pulso y peso.
+4. Entrenar con el reloj puesto (en el reloj, empezá también un entrenamiento de pesas en Samsung Health para que mida el pulso seguido) y mirar el detalle al terminar.
 
-### Fase 3 · App de FORJA en el reloj (Wear OS)
+Para Play, más adelante: el formulario de **permisos de salud** de la Play Console (Google lo revisa a mano) y la política de privacidad, que ya menciona Health Connect.
 
-Lo que querés de verdad: entrenar desde la muñeca.
+### Fase 3 · App de FORJA en el reloj (Wear OS) ✅ (programada, falta probar en el reloj)
 
-**Qué se vería en el reloj**
-- Ejercicio actual, serie 2 de 4, reps objetivo y peso.
-- Botón **Hecha** (la corona o el bisel ajustan reps y peso antes de marcar).
-- Descanso con cuenta regresiva y vibración, y botones +15 s / saltar.
-- Pulso en vivo durante la sesión.
-- Queda fija en la esfera mientras dura el entrenamiento ("actividad en curso"), como un entrenamiento de Samsung Health.
+**Qué se ve en el reloj**
+- En espera: "Empezá un entrenamiento en el teléfono".
+- Serie actual: ejercicio, "serie 2 de 4", reps y peso con botones − / + y el botón **HECHA**. Lo que ajustás en el reloj es lo que se guarda.
+- Descanso: cuenta regresiva grande, vibra a los 10 s y al terminar, botones **+15** y **Ya** (saltar). Muestra qué sigue.
+- La pantalla del reloj queda encendida mientras dura el entrenamiento.
 
-**Cómo se arma**
-- La app del reloj se escribe en **Kotlin con Jetpack Compose for Wear OS**. React Native no funciona bien en relojes, así que esa parte es nativa. Vive en el repo en `wear/`.
-- El teléfono y el reloj hablan por la **Wearable Data Layer API** de Google:
-  - Teléfono → reloj: el estado del entrenamiento (ejercicio, series, pesos, descanso).
-  - Reloj → teléfono: "serie hecha", "reps / peso", "saltar descanso".
-- En el teléfono hace falta un **módulo nativo de Expo** propio (`modules/forja-wear`) que mande y reciba esos mensajes, y un plugin de configuración.
-- Lo que marcás en el reloj entra por la misma cola sin conexión que ya existe, así que se sube aunque no haya señal.
-- El pulso lo da **Health Services** de Wear OS durante el ejercicio, y al terminar se guarda en Health Connect (fase 2).
-- El reloj y el teléfono tienen que usar el mismo identificador (`com.forja.app`) y la **misma firma**. La de EAS se descarga con `eas credentials`.
+**Cómo funciona**
+- Teléfono → reloj: FORJA publica el estado del entrenamiento en el Data Layer de Wear OS (`/forja/state`). El reloj lo lee aunque abras la app después.
+- Reloj → teléfono: mensajes `/forja/action` (serie hecha con reps y peso, saltar descanso, +15 s). Entran por la misma cola sin conexión de siempre, así que se suben aunque no haya señal.
+- Código: módulo nativo `modules/forja-wear` (teléfono) y la app del reloj en `wear/` (Kotlin + Compose for Wear OS). El APK del reloj lo compila GitHub Actions (`.github/workflows/wear.yml`): **no hace falta Android Studio**.
 
-**Cómo se prueba en local**
-- Con **Android Studio**: emulador de reloj Wear OS emparejado con el emulador de teléfono, o
-- Con tu Galaxy Watch: Ajustes → Acerca del reloj → tocar 7 veces "Versión de software" → Opciones de desarrollador → **Depuración ADB** y **Depuración por Wi-Fi**, y se instala desde la compu.
+**Requisito clave: la misma firma.** El reloj y el teléfono solo se hablan si las dos apps tienen el mismo id (`com.forja.app`, ya está) y están firmadas con **la misma clave** (la de EAS). Pasos, una sola vez, desde la compu:
+1. `npx eas-cli credentials -p android` → perfil `production` → *Keystore* → **Download credentials**. Te da un `.jks` y muestra la contraseña del keystore, el alias y la contraseña de la clave. **No lo subas al repo** (`.gitignore` ya bloquea `*.jks`).
+2. `base64 -w0 archivo.jks > keystore.txt` (en Windows: `certutil -encode archivo.jks keystore.txt` y borrar la primera y la última línea).
+3. En GitHub → el repo → Settings → Secrets and variables → Actions → **New repository secret**, cuatro secretos: `FORJA_KEYSTORE_BASE64` (contenido de keystore.txt), `FORJA_KEYSTORE_PASSWORD`, `FORJA_KEY_ALIAS`, `FORJA_KEY_PASSWORD`.
+4. Borrar `keystore.txt` y el `.jks` de la compu cuando termines (EAS siempre lo guarda).
 
-**Para publicarla después**: en Play Console se agrega el formato **Wear OS** a la misma ficha, con capturas redondas y las pautas de calidad de Wear OS.
+Sin esos secretos el APK del reloj igual se compila, pero con una clave de prueba: abre, pero se queda en "No encuentro el teléfono".
 
-Estimado: 3 a 5 semanas, sobre todo por las pruebas en el reloj real.
+**Ojo con Play:** si después FORJA se instala desde Google Play, Play la vuelve a firmar con su propia clave y el APK del reloj firmado con la de EAS deja de hablar con ella. En ese momento la app del reloj también se publica por Play (formato Wear OS en la misma ficha) y se resuelve solo.
 
-**Riesgo principal:** si FORJA está cerrada en el teléfono, el reloj no tiene a quién mandarle la serie. En la primera versión el entrenamiento se empieza en el teléfono (que ya queda con la pantalla activa). Más adelante se puede hacer que el reloj funcione solo.
+**Instalar en el Galaxy Watch 8 sin computadora**
+1. Descargar el APK: GitHub → Actions → "App del reloj (Wear OS)" → la última ejecución → *Artifacts* → `forja-reloj` (es un .zip con el .apk adentro; descomprimilo en el teléfono).
+2. En el reloj: Ajustes → Acerca del reloj → Software → tocar 7 veces **Versión de software** → aparece *Opciones de desarrollador*. Ahí activar **Depuración ADB** y **Depuración inalámbrica** (reloj y teléfono en el mismo Wi-Fi).
+3. En el teléfono instalar una app instaladora para relojes por ADB (por ejemplo *Bugjaeger* o *Wear Installer 2*, de Play Store).
+4. En el reloj: Depuración inalámbrica → **Vincular dispositivo nuevo** → anotar IP, puerto y código, y cargarlos en la app instaladora.
+5. Elegir el `.apk` y enviarlo. FORJA aparece en la lista de apps del reloj.
+6. Cuando termines, apagá la depuración en el reloj (gasta batería).
+
+**Probar:** abrir FORJA en el teléfono (APK nuevo, no Expo Go), empezar un bloque, abrir FORJA en el reloj. Tocar **HECHA** en el reloj tiene que marcar la serie en el teléfono y arrancar el descanso en los dos.
+
+**Límites de esta primera versión**
+- FORJA tiene que estar abierta en el teléfono (ya queda con la pantalla activa). Si está cerrada, el reloj no tiene a quién mandarle la serie.
+- Las series compuestas (drop sets, etc.) se marcan desde el reloj con lo planificado; para cambiar sus partes, desde el teléfono.
+- Todavía no hay pulso en vivo en el reloj ni "actividad en curso" en la esfera: el pulso se ve al terminar (fase 2).
 
 ## Expo Go y las fases 2 y 3
 
-Expo Go solo trae los módulos de Expo: no puede cargar Health Connect ni hablar con una app del reloj. Por eso:
+Expo Go es una app ya compilada que trae **solo** los módulos nativos de Expo. No se le puede agregar código nativo nuevo. Health Connect (fase 2) y el Data Layer del reloj (fase 3) son código nativo de Android que tiene que ir **adentro** del APK, y la app del reloj es otra app aparte, en Kotlin, que Expo Go no puede reemplazar. Por eso:
 - **Fase 1 y la sección Reloj** funcionan en Expo Go.
-- **Fase 2** se programa de forma que en Expo Go simplemente diga "disponible en la app instalada", y se prueba con el **APK** (`npm run build:apk`). EAS lo compila en la nube: **no hace falta Android Studio**.
-- **Fase 3** necesita compilar la app del reloj (Kotlin). Sin Android Studio se puede compilar en la nube (GitHub Actions) y pasar al reloj desde el teléfono con una app instaladora por Wi-Fi (depuración inalámbrica del reloj), sin computadora. Es la fase con más pruebas manuales.
+- **Fases 2 y 3** en Expo Go no rompen nada: la tarjeta dice "disponible en la app instalada" y el entrenamiento simplemente no le manda nada al reloj. Se prueban con el **APK** de FORJA, que EAS compila en la nube (**sin Android Studio**).
+- Podés seguir usando Expo Go para todo lo demás. Cuando cambie solo JavaScript, un `npm run update` llega también al APK sin reinstalarlo; si se agrega otra librería nativa, hace falta un APK nuevo.
 
-## Lo que necesito de vos antes de las fases 2 y 3
+## Lo que necesito de vos
 
 1. ✅ Reloj: Galaxy Watch 8. Teléfono: S24 Ultra.
 2. ✅ Sin Android Studio, seguir con Expo Go para el día a día.
-3. Para probar la fase 2: instalar un APK nuevo de prueba (FORJA, no Expo Go).
-4. Para la fase 3: activar en el reloj las opciones de desarrollador y la depuración por Wi-Fi (te paso los pasos cuando lleguemos).
+3. Fase 2: instalar un APK de prueba de la versión 2.1.0 y conectar Samsung Health.
+4. Fase 3: los 4 secretos de firma en GitHub (arriba) y activar la depuración inalámbrica en el reloj.
 
 ## Apple Watch (después)
 
@@ -112,5 +120,6 @@ Expo Go solo trae los módulos de Expo: no puede cargar Health Connect ni hablar
 ## Orden recomendado
 
 1. Fase 1 (hecha) → probala con tu reloj en el próximo entrenamiento.
-2. Build de desarrollo + fase 2 (Samsung Health y pulso): valor alto, riesgo bajo.
-3. Fase 3 (app en el reloj) cuando la fase 2 esté andando.
+2. APK 2.1.0 de prueba → fase 2 (Samsung Health y pulso).
+3. Secretos de firma → APK del reloj → fase 3.
+4. Después: pulso en vivo en el reloj, "actividad en curso" en la esfera y que el reloj funcione sin el teléfono.
