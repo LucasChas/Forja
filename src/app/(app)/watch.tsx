@@ -6,6 +6,7 @@ import {
   PHONE_LABEL, WATCHES, chooseWatch, compatible, detectPhone, phoneModel, setWatchSettings, stepsFor, useWatchSettings,
   type PhoneKind, type Step,
 } from '@/lib/watch';
+import { connectHealth, disconnectHealth, openHealthSettings, refreshHealth, useHealthStatus } from '@/lib/health';
 import { askNotifications, nextSetText, notificationStatus, sendTestAlert } from '@/lib/rest';
 import { Body, Button, Card, Display, IconButton, Label, PressableScale, Row, Screen } from '@/components/ui';
 import { Icon } from '@/components/Icon';
@@ -130,8 +131,40 @@ export default function WatchScreen() {
           value={prefs.warn} onChange={(warn) => setWatchSettings({ warn })} />
       </Card>
 
+      {phone !== 'iphone' ? <HealthSection /> : null}
       <Coming watch={prefs.watch} phone={phone} />
     </Screen>
+  );
+}
+
+/** Samsung Health / Health Connect: entrenamientos, pulso y peso. */
+function HealthSection() {
+  const { colors } = useTheme();
+  const status = useHealthStatus();
+  useFocusEffect(useCallback(() => { void refreshHealth(); }, []));
+  const text: Record<string, string> = {
+    'expo-go': 'Disponible en la app instalada (APK o tienda). Expo Go no trae el módulo de Health Connect, así que acá no se puede conectar.',
+    missing: 'Falta Health Connect o hay que actualizarlo. En Android 14 o más viene incluido (Ajustes → Seguridad y privacidad → Health Connect); en versiones anteriores se instala desde Play Store.',
+    off: 'Conectalo para que cada entrenamiento aparezca en Samsung Health y ver en FORJA el pulso que midió el reloj.',
+    on: 'Conectado. Cada entrenamiento terminado aparece en Samsung Health como "Entrenamiento de fuerza", y en el detalle ves el pulso del reloj.',
+  };
+  return (
+    <Card style={{ gap: 10 }}>
+      <Label>Samsung Health y Health Connect</Label>
+      <Body size={14} color={status === 'on' ? colors.data : colors.muted}>{text[status ?? 'off'] ?? text.off}</Body>
+      {status === 'off' ? <Button title="Conectar" size="md" onPress={() => { connectHealth().catch((e) => Alert.alert('No se pudo conectar', e instanceof Error ? e.message : String(e))); }} /> : null}
+      {status === 'on' || status === 'off' ? (
+        <Body size={12} color={colors.muted}>
+          En Samsung Health → Ajustes → Health Connect, permití que comparta el pulso y el peso, así FORJA los puede leer.
+        </Body>
+      ) : null}
+      {status === 'on' ? (
+        <Row style={{ gap: 10 }}>
+          <Button title="Permisos" variant="soft" size="md" style={{ flex: 1 }} onPress={openHealthSettings} />
+          <Button title="Desconectar" variant="danger" size="md" style={{ flex: 1 }} onPress={disconnectHealth} />
+        </Row>
+      ) : null}
+    </Card>
   );
 }
 
@@ -154,11 +187,11 @@ function Preview() {
 
 function Coming({ watch, phone }: { watch: string | null; phone: PhoneKind }) {
   const { colors } = useTheme();
-  const health = phone === 'iphone' ? 'Apple Health' : 'Samsung Health y Health Connect';
   const items = [
-    `${health}: tus entrenamientos de FORJA aparecen ahí, y el pulso que mide el reloj se ve en cada sesión.`,
+    ...(phone === 'iphone' ? ['Apple Health: tus entrenamientos de FORJA aparecen ahí, y el pulso que mide el reloj se ve en cada sesión.'] : []),
     ...(watch === 'galaxy' || watch === 'wearos' ? ['App de FORJA en el reloj: marcar la serie, ajustar reps y peso, y ver el descanso desde la muñeca.'] : []),
   ];
+  if (!items.length) return null;
   return (
     <Card style={{ gap: 8 }}>
       <Label>Próximamente</Label>

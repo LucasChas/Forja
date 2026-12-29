@@ -517,9 +517,9 @@ export async function getBlock(id: string): Promise<import('./types').Block> {
 }
 
 /** Sesión sin terminar de este bloque en las últimas 12 h (para retomar). */
-export async function openSessionForBlock(blockId: string): Promise<{ id: string; notes: string | null } | null> {
+export async function openSessionForBlock(blockId: string): Promise<{ id: string; notes: string | null; started_at: string } | null> {
   const since = new Date(Date.now() - 12 * 3600_000).toISOString();
-  return unwrap(await supabase.from('workout_sessions').select('id, notes').eq('block_id', blockId).is('finished_at', null)
+  return unwrap(await supabase.from('workout_sessions').select('id, notes, started_at').eq('block_id', blockId).is('finished_at', null)
     .gte('started_at', since).order('started_at', { ascending: false }).limit(1).maybeSingle());
 }
 

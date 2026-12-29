@@ -10,6 +10,7 @@ import { fromUnit, toUnit, useUnit } from '@/lib/units';
 import { formatDuration, formatInt, formatKg, parseDecimal } from '@/lib/text';
 import { Body, Button, Card, Display, ErrorBox, Field, IconButton, Label, Loading, PressableScale, Row, Screen } from '@/components/ui';
 import { DiffPill } from '@/components/DiffPill';
+import { HeartCard } from '@/components/HeartCard';
 import { Icon } from '@/components/Icon';
 import { useTheme } from '@/providers/ThemeProvider';
 import { radius } from '@/lib/theme';
@@ -53,6 +54,7 @@ export default function SessionScreen() {
 
           {!d.finished_at ? <OpenBanner d={d} onChanged={refresh} /> : null}
           <Summary d={d} unit={unit} />
+          <HeartCard start={d.started_at} end={d.finished_at} />
 
           {d.notes ? (
             <Card style={{ gap: 6 }}>

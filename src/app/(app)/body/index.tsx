@@ -9,6 +9,8 @@ import {
   type BodyField, type BodyMetric, type Pose, type ProgressPhoto,
 } from '@/lib/body';
 import { localDay } from '@/lib/api';
+import { HealthImport } from '@/components/HealthImport';
+import { writeWeight } from '@/lib/health';
 import { fmtW, fromUnit, toUnit, useUnit } from '@/lib/units';
 import { parseDecimal } from '@/lib/text';
 import { Body, Button, Card, Display, ErrorBox, Field, IconButton, Label, Loading, PillTabs, PressableScale, Row, Screen } from '@/components/ui';
@@ -39,6 +41,7 @@ export default function BodyScreen() {
       <Display size={40}>Cuerpo</Display>
       <Body color={colors.muted}>Peso, medidas y fotos. Pesate y medite a la misma hora (ideal: en ayunas) para comparar bien.</Body>
       {metrics.error ? <ErrorBox error={metrics.error} onRetry={metrics.refetch} /> : null}
+      <HealthImport existing={list} onDone={() => qc.invalidateQueries({ queryKey: ['body'] })} />
 
       <TodayForm key={todayRow?.id ?? 'new'} initial={todayRow} unit={unit}
         onSaved={() => qc.invalidateQueries({ queryKey: ['body'] })} />
@@ -63,14 +66,16 @@ function TodayForm({ initial, unit, onSaved }: { initial?: BodyMetric; unit: 'kg
   });
   const [more, setMore] = useState(!!initial && BODY_FIELDS.some((f) => f.key !== 'weight_kg' && initial[f.key] != null));
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const out: Partial<Record<BodyField, number | null>> = {};
       for (const f of BODY_FIELDS) {
         const n = parseDecimal(values[f.key]);
         out[f.key] = n == null ? null : f.unit === 'weight' ? fromUnit(n) : n;
       }
       if (Object.values(out).every((x) => x == null)) throw new Error('Anotá al menos el peso o una medida.');
-      return saveBodyMetric(localDay(new Date()), out);
+      const day = localDay(new Date());
+      await saveBodyMetric(day, out);
+      if (out.weight_kg != null) void writeWeight(out.weight_kg, day); // también a Samsung Health, si está conectado
     },
     onSuccess: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); onSaved(); },
     onError: (e) => Alert.alert('No se guardó', e instanceof Error ? e.message : String(e)),

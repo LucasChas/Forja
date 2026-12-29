@@ -24,6 +24,7 @@ import { RestPicker, RestTimer } from '@/components/RestTimer';
 import { cancelRestEnd, getRestSeconds, scheduleRestEnd, setRestSeconds, type NextSet } from '@/lib/rest';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useWatchSettings } from '@/lib/watch';
+import { writeWorkout } from '@/lib/health';
 import { Icon } from '@/components/Icon';
 import { DiffPill } from '@/components/DiffPill';
 import { useTheme } from '@/providers/ThemeProvider';
@@ -84,6 +85,7 @@ export default function Workout() {
   const qc = useQueryClient();
   const block = useQuery({ queryKey: ['block', blockId], queryFn: () => getBlock(blockId) });
   const sessionId = useRef<string | null>(null);
+  const startedAtRef = useRef<string | null>(null); // para guardar el entrenamiento en Health Connect
   const [sets, setSets] = useState<Record<string, SetState[]>>({});
   const [previous, setPrevious] = useState<Record<string, SetLog[]>>({});
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
@@ -124,6 +126,7 @@ export default function Workout() {
       const remote = await withTimeout(openSessionForBlock(blockId)).catch(() => undefined);
       const open = remote ?? (local ? { id: local.id, notes: null } : null);
       sessionId.current = open?.id ?? null;
+      startedAtRef.current = remote?.started_at ?? local?.startedAt ?? null;
       const savedNotes = open ? pendingNotes(open.id) ?? open.notes : null;
       if (savedNotes) setNotes(savedNotes);
       const server = open && remote ? await withTimeout(sessionSets(open.id)).catch(() => [] as SetLog[]) : [];
@@ -175,6 +178,7 @@ export default function Workout() {
       await enqueue({ kind: 'session', id, routineId: block.data!.routine_id, blockId, startedAt });
       setLocalOpen(blockId, { id, startedAt });
       sessionId.current = id;
+      startedAtRef.current = startedAt;
     }
     return sessionId.current;
   }, [block.data, blockId]);
@@ -321,9 +325,12 @@ export default function Workout() {
     const doneCount = Object.values(sets).flat().filter((s) => s.done).length;
     if (doneCount === 0) return router.back();
     if (sessionId.current) {
-      await enqueue({ kind: 'finish', sessionId: sessionId.current, notes, finishedAt: new Date().toISOString() }).catch(() => {});
+      const finishedAt = new Date().toISOString();
+      await enqueue({ kind: 'finish', sessionId: sessionId.current, notes, finishedAt }).catch(() => {});
       setLocalOpen(blockId, null);
       await flush();
+      // Samsung Health / Health Connect, si está conectado (en Expo Go no hace nada).
+      void writeWorkout({ sessionId: sessionId.current, title: block.data!.name, start: startedAtRef.current ?? finishedAt, end: finishedAt, notes });
     }
     await qc.invalidateQueries();
     Alert.alert('¡Entrenamiento guardado!', pendingCount()
