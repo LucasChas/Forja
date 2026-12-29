@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { getActiveRoutine, getProfile, recentSessions } from '@/lib/api';
+import { getActiveRoutine, getProfile } from '@/lib/api';
+import { listSessions } from '@/lib/history';
+import { SessionList } from '@/components/SessionList';
 import { Body, Button, Display, Empty, ErrorBox, Label, Loading, PillTabs, Row, Screen } from '@/components/ui';
 import { ExerciseCard } from '@/components/ExerciseCard';
-import { formatDuration, shortDate } from '@/lib/text';
 import { AssignmentsInbox } from '@/components/AssignmentsInbox';
 import { useTheme } from '@/providers/ThemeProvider';
 
@@ -13,7 +14,7 @@ export default function Today() {
   const { colors } = useTheme();
   const profile = useQuery({ queryKey: ['profile'], queryFn: getProfile });
   const routine = useQuery({ queryKey: ['routine', 'active'], queryFn: getActiveRoutine });
-  const sessions = useQuery({ queryKey: ['sessions', 'recent'], queryFn: () => recentSessions(5) });
+  const sessions = useQuery({ queryKey: ['sessions', 'recent'], queryFn: () => listSessions(5) });
   const [blockId, setBlockId] = useState<string | null>(null);
 
   const blocks = useMemo(() => routine.data?.routine_blocks ?? [], [routine.data]);
@@ -75,21 +76,11 @@ export default function Today() {
 
       {sessions.data && sessions.data.length > 0 ? (
         <View style={{ gap: 8, marginTop: 8 }}>
-          <Label>Últimos entrenamientos</Label>
-          {sessions.data.map((s) => (
-            <Row key={s.id} style={{ justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-              <View style={{ flex: 1 }}>
-                <Body weight="semibold">{s.block?.name ?? 'Entrenamiento'}</Body>
-                <Body color={colors.muted} size={13}>
-                  {s.finished_at
-                    ? `${formatDuration(Math.round((Date.parse(s.finished_at) - Date.parse(s.started_at)) / 60000)) ?? 'Terminado'}`
-                    : 'Sin terminar'}
-                </Body>
-                {s.notes ? <Body color={colors.muted} size={13} numberOfLines={2}>📝 {s.notes}</Body> : null}
-              </View>
-              <Body color={colors.muted} size={14}>{shortDate(s.started_at)}</Body>
-            </Row>
-          ))}
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Label>Últimos entrenamientos</Label>
+            <Button title="Ver todos" variant="ghost" size="md" onPress={() => router.push('/session')} />
+          </Row>
+          <SessionList items={sessions.data} />
         </View>
       ) : null}
     </Screen>

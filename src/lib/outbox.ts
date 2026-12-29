@@ -126,6 +126,16 @@ export function onFlushed(l: () => void) {
   return () => { flushedListeners.delete(l); };
 }
 
+/** Olvida lo pendiente de una sesión (al descartarla o borrarla), para que no se vuelva a subir. */
+export function dropSession(sessionId: string) {
+  write(entries.filter((e) => {
+    const op = e.op;
+    if (op.kind === 'session') return op.id !== sessionId;
+    if (op.kind === 'set') return op.input.sessionId !== sessionId;
+    return op.sessionId !== sessionId;
+  }));
+}
+
 /** Series que todavía no se subieron de una sesión, con la forma de las guardadas (para retomar sin conexión). */
 export function pendingSets(sessionId: string): SetLog[] {
   return entries.flatMap((e) => (e.op.kind === 'set' && e.op.input.sessionId === sessionId ? [toLog(e.op.input)] : []));
