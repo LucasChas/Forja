@@ -23,6 +23,7 @@ import { ExerciseCard } from '@/components/ExerciseCard';
 import { RestPicker, RestTimer } from '@/components/RestTimer';
 import { cancelRestEnd, getRestSeconds, scheduleRestEnd, setRestSeconds, type NextSet } from '@/lib/rest';
 import { useKeepAwake } from 'expo-keep-awake';
+import { useWatchSettings } from '@/lib/watch';
 import { Icon } from '@/components/Icon';
 import { DiffPill } from '@/components/DiffPill';
 import { useTheme } from '@/providers/ThemeProvider';
@@ -71,6 +72,12 @@ function buildSets(be: BlockExercise, eq: Equipment, base: number, current: SetL
 /** Reps hechas en una serie (suma de los tramos si es compuesta). */
 const repsOf = (s: SetState) => (s.parts ? s.parts.reduce((a, p) => a + (Number(p.reps) || 0), 0) : Number(s.reps) || 0);
 
+/** Pantalla encendida mientras entrenás (se puede apagar en Perfil → Reloj, por ejemplo con Apple Watch). */
+function KeepAwake() {
+  useKeepAwake();
+  return null;
+}
+
 export default function Workout() {
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
   const { colors } = useTheme();
@@ -82,7 +89,7 @@ export default function Workout() {
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [restSeconds, setRestSecondsState] = useState(getRestSeconds);
   const unit = useUnit();
-  useKeepAwake(); // la pantalla no se apaga mientras entrenás
+  const watchPrefs = useWatchSettings();
 
   // Descanso: la cuenta en pantalla y una notificación para cuando no la estás mirando.
   // Al sumar o restar segundos se mantiene la próxima serie que ya se había calculado.
@@ -562,6 +569,7 @@ export default function Workout() {
       {restEndsAt ? <View style={{ height: 96 }} /> : null}
     </Screen>
     <RestTimer endsAt={restEndsAt} onChange={changeRest} />
+    {watchPrefs.keepAwake ? <KeepAwake /> : null}
     </View>
   );
 }

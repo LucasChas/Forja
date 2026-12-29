@@ -11,6 +11,19 @@ Se hace en `Develop` y se prueba en local antes de pensar en las tiendas.
 | Galaxy Watch 3, Active 2, Gear | Tizen | Solo los avisos que reenvía el teléfono. Samsung ya no acepta apps nuevas para Tizen. |
 | Apple Watch | watchOS | Avisos ya funcionan solos. Una app propia es un proyecto aparte (más abajo). |
 
+## Tu equipo
+
+**Galaxy Watch 8** (Wear OS 6) con **Galaxy S24 Ultra** (Health Connect incluido): es la combinación que más permite. Se trabaja en local con **Expo Go**, sin Android Studio.
+
+## Sección Reloj en la app ✅
+
+Perfil → **Reloj**. Detecta el teléfono (Samsung, Pixel, otro Android o iPhone), elegís tu reloj (Galaxy Watch, Pixel / Wear OS, Apple Watch, Garmin, Amazfit, Huawei, Xiaomi, Fitbit u otro) y muestra los pasos para esa combinación:
+- Permiso de notificaciones (con botón a Ajustes) y, en Android, sacar FORJA del ahorro de batería.
+- Qué tocar en la app del reloj (Galaxy Wearable, Pixel Watch, Watch, Garmin Connect, Zepp…).
+- **Aviso de prueba**: bloqueás el teléfono y a los 8 segundos el reloj vibra.
+- Opciones: pantalla encendida mientras entrenás (se apaga sola con Apple Watch, que solo recibe avisos con el iPhone bloqueado) y aviso 10 s antes.
+- En Expo Go avisa que en las listas la app figura como "Expo Go".
+
 ## Las tres fases
 
 ### Fase 1 · Avisos en el reloj ✅ (hecha, sin código nativo)
@@ -76,13 +89,19 @@ Estimado: 3 a 5 semanas, sobre todo por las pruebas en el reloj real.
 
 **Riesgo principal:** si FORJA está cerrada en el teléfono, el reloj no tiene a quién mandarle la serie. En la primera versión el entrenamiento se empieza en el teléfono (que ya queda con la pantalla activa). Más adelante se puede hacer que el reloj funcione solo.
 
+## Expo Go y las fases 2 y 3
+
+Expo Go solo trae los módulos de Expo: no puede cargar Health Connect ni hablar con una app del reloj. Por eso:
+- **Fase 1 y la sección Reloj** funcionan en Expo Go.
+- **Fase 2** se programa de forma que en Expo Go simplemente diga "disponible en la app instalada", y se prueba con el **APK** (`npm run build:apk`). EAS lo compila en la nube: **no hace falta Android Studio**.
+- **Fase 3** necesita compilar la app del reloj (Kotlin). Sin Android Studio se puede compilar en la nube (GitHub Actions) y pasar al reloj desde el teléfono con una app instaladora por Wi-Fi (depuración inalámbrica del reloj), sin computadora. Es la fase con más pruebas manuales.
+
 ## Lo que necesito de vos antes de las fases 2 y 3
 
-1. **Modelo de tu reloj** (Ajustes → Acerca del reloj). Si es Watch 4 o más nuevo, se puede todo.
-2. **Modelo y versión de Android del teléfono.**
-3. **Android Studio instalado en la compu** (gratis). Sin eso no se puede instalar la app en el reloj para probarla.
-4. Pasar a un **build de desarrollo** de "FORJA Dev" en lugar de Expo Go. Se genera una vez con `eas build --profile development`, se instala como una app más y desde ahí se sigue trabajando igual que con Expo Go (`npm start`). Lo dejo configurado cuando arranquemos la fase 2.
-5. Si usás **iPhone o Apple Watch** también, decime: cambia las prioridades.
+1. ✅ Reloj: Galaxy Watch 8. Teléfono: S24 Ultra.
+2. ✅ Sin Android Studio, seguir con Expo Go para el día a día.
+3. Para probar la fase 2: instalar un APK nuevo de prueba (FORJA, no Expo Go).
+4. Para la fase 3: activar en el reloj las opciones de desarrollador y la depuración por Wi-Fi (te paso los pasos cuando lleguemos).
 
 ## Apple Watch (después)
 

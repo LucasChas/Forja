@@ -6,6 +6,7 @@ import { router, useFocusEffect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { deleteAccount } from '@/lib/social';
 import { PRIVACY_URL } from '@/lib/env';
+import { WATCHES, useWatchSettings } from '@/lib/watch';
 import { AI_CONSENT_TEXT, ensureAiConsent, setAiConsent, useAiConsent } from '@/lib/aiConsent';
 import * as Haptics from 'expo-haptics';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -187,6 +188,8 @@ export default function Profile() {
 
       {/* Más ---------------------------------------------------------------------- */}
       <Section title="Más">
+        <WatchRow />
+        <Divider />
         <Row icon="user" title="Entrenador y alumnos" value="Compartí tu progreso o seguí a tus alumnos" onPress={() => router.push('/coach')} />
         <Divider />
         <Row icon="list" title="Biblioteca de ejercicios" onPress={() => router.push('/library')} />
@@ -217,6 +220,12 @@ export default function Profile() {
 }
 
 // Piezas -------------------------------------------------------------------------------
+
+function WatchRow() {
+  const prefs = useWatchSettings();
+  const watch = WATCHES.find((w) => w.key === prefs.watch);
+  return <Row icon="watch" title="Reloj" value={watch ? `${watch.label} · avisos del descanso` : 'Conectá tu reloj para los avisos del descanso'} onPress={() => router.push('/watch')} />;
+}
 
 function AiConsentRow() {
   const on = useAiConsent();

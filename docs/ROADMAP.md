@@ -57,12 +57,13 @@ Desde `main` salen los builds. El orden es una propuesta: se puede reordenar seg
 
 ## v2.2 — Reloj y mejor entrenamiento
 Prioridad antes de las tiendas. Detalle en [RELOJ.md](RELOJ.md) y [MEJORAS.md](MEJORAS.md).
+- ✅ **Detalle de cada entrenamiento** e historial completo: series, pesos, comparación con la vez anterior, corregir o borrar series, retomar o cerrar sesiones abiertas.
+- ✅ **Sección Reloj** (Perfil → Reloj): pasos según tu teléfono y tu reloj, aviso de prueba y opciones.
 - ✅ **Reloj, fase 1**: el descanso avisa 10 s antes y al terminar, con la próxima serie (ejercicio, reps y peso). Llega al Galaxy Watch o al Apple Watch como notificación.
 - **Resumen al terminar** el entrenamiento, con récords y comparación con la última vez.
 - **Agregar o quitar una serie** en el momento.
 - **Aviso de récord** al marcar la serie.
 - **Descanso por ejercicio** (largo en básicos, corto en aislamiento).
-- **Retomar o descartar** una sesión sin terminar, y **detalle de cada sesión** con corrección de series.
 - **Reloj, fase 2**: entrenamientos en **Samsung Health** y pulso del reloj en FORJA (Health Connect). Necesita un build de desarrollo.
 
 ## v2.3 — Menos fricción y FORJA en la muñeca

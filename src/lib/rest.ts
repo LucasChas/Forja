@@ -2,6 +2,7 @@
 // (suena y vibra aunque la pantalla esté apagada o estés en otra app).
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { getWatchSettings } from './watch';
 
 export const REST_OPTIONS = [60, 90, 120, 180] as const;
 const KEY = 'forja.rest';
@@ -75,7 +76,7 @@ export async function scheduleRestEnd(endsAt: number, next?: NextSet | null) {
   const seconds = Math.max(1, Math.round((endsAt - Date.now()) / 1000));
   const body = nextSetText(next);
   const ids = await Promise.all([
-    seconds > WARN_BEFORE * 2
+    getWatchSettings().warn && seconds > WARN_BEFORE * 2
       ? Notifications.scheduleNotificationAsync({
         content: { title: `Quedan ${WARN_BEFORE} s de descanso`, body },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: seconds - WARN_BEFORE, channelId: WARN_CHANNEL },
@@ -95,4 +96,27 @@ export async function cancelRestEnd() {
   scheduled = [];
   // Solo se cancelan los pendientes: uno ya mostrado (en el teléfono o el reloj) se deja ver.
   await Promise.all(ids.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => {})));
+}
+
+/** Aviso de prueba para ver si llega al reloj. Devuelve false si no hay permiso de notificaciones. */
+export async function sendTestAlert(seconds = 8): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  if (!(await prepare())) return false;
+  await Notifications.scheduleNotificationAsync({
+    content: { title: 'Prueba de FORJA ⌚', body: 'Si ves esto en el reloj, los avisos del descanso van a llegar.', sound: 'default' },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds, channelId: CHANNEL },
+  });
+  return true;
+}
+
+/** Estado del permiso de notificaciones: concedido, se puede pedir, o hay que ir a Ajustes. */
+export async function notificationStatus(): Promise<'granted' | 'ask' | 'blocked' | 'unsupported'> {
+  if (Platform.OS === 'web') return 'unsupported';
+  const p = await Notifications.getPermissionsAsync();
+  return p.granted ? 'granted' : p.canAskAgain ? 'ask' : 'blocked';
+}
+
+export async function askNotifications() {
+  ready = null; // vuelve a preguntar
+  return prepare();
 }
