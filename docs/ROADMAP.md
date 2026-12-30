@@ -53,25 +53,30 @@ Desde `main` salen los builds. El orden es una propuesta: se puede reordenar seg
 - ✅ `npm run build:ios`, `npm run submit:ios` y `npm run submit:play`. `npm run update` ahora publica para Android y iPhone.
 - ✅ Página de soporte y guía [APPSTORE.md](APPSTORE.md).
 - ✅ Progreso ya no se cierra con datos guardados; si una pantalla falla, muestra "Reintentar".
+- ✅ El teclado ya no tapa lo que escribís (notas del entrenamiento y todos los formularios, también en Android).
+- ✅ **Detalle de cada entrenamiento** e historial completo: series, pesos, comparación con la vez anterior, corregir o borrar series, retomar o cerrar sesiones abiertas.
+- ✅ **Reloj** (detalle en [RELOJ.md](RELOJ.md)):
+  - Sección Reloj (Perfil → Reloj): pasos según tu teléfono y tu reloj, aviso de prueba y opciones.
+  - Fase 1: el descanso avisa 10 s antes y al terminar, con la próxima serie, en cualquier reloj.
+  - Fase 2: entrenamientos en **Samsung Health** y pulso del reloj en FORJA (Health Connect).
+  - Fase 3: **app de FORJA en Wear OS** para marcar series y manejar el descanso desde el reloj.
+  - ⏳ Probar en el S24 Ultra y el Galaxy Watch 8 (APK 2.1.0 y secretos de firma en GitHub).
 - ⏳ Cuentas de Google Play (USD 25) y Apple Developer (USD 99/año), prueba cerrada de 14 días en Play.
 
-## v2.2 — Reloj y mejor entrenamiento
-Prioridad antes de las tiendas. Detalle en [RELOJ.md](RELOJ.md) y [MEJORAS.md](MEJORAS.md).
-- ✅ **Detalle de cada entrenamiento** e historial completo: series, pesos, comparación con la vez anterior, corregir o borrar series, retomar o cerrar sesiones abiertas.
-- ✅ **Sección Reloj** (Perfil → Reloj): pasos según tu teléfono y tu reloj, aviso de prueba y opciones.
-- ✅ **Reloj, fase 1**: el descanso avisa 10 s antes y al terminar, con la próxima serie (ejercicio, reps y peso). Llega al Galaxy Watch o al Apple Watch como notificación.
+## v2.2 — Mejor entrenamiento
+Lo que más se nota al entrenar. Detalle en [MEJORAS.md](MEJORAS.md).
 - **Resumen al terminar** el entrenamiento, con récords y comparación con la última vez.
-- **Agregar o quitar una serie** en el momento.
 - **Aviso de récord** al marcar la serie.
+- **Agregar o quitar una serie** en el momento.
 - **Descanso por ejercicio** (largo en básicos, corto en aislamiento).
-- **Reloj, fase 2**: entrenamientos en **Samsung Health** y pulso del reloj en FORJA (Health Connect). Necesita un build de desarrollo.
+- Reloj: ajustes según lo que salga de las pruebas reales.
 
-## v2.3 — Menos fricción y FORJA en la muñeca
+## v2.3 — Menos fricción
 - "Mismo peso en todas", botones +/− para reps y peso, cronómetro de la sesión.
 - Saltear un ejercicio y volver al final.
 - Aviso de fin de mesociclo y duplicar rutina.
 - Unir ejercicios duplicados en la Biblioteca.
-- **Reloj, fase 3**: app de FORJA en Wear OS para marcar series y ver el descanso desde el reloj.
+- Reloj: pulso en vivo en la muñeca y "actividad en curso" en la esfera.
 
 ## v2.4 — Pulido
 - Historial completo con calendario, Progreso más ordenado y comparación de períodos.

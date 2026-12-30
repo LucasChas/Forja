@@ -1,7 +1,7 @@
-import React, { forwardRef, useState, type ReactNode } from 'react';
+import React, { forwardRef, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
-  type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
+  ActivityIndicator, Animated, Dimensions, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  type PressableProps, type ScrollViewInstance, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -17,16 +17,64 @@ export function Screen({
   const insets = useSafeAreaInsets();
   // Fuera de las pestañas, el contenido deja libre la zona de los botones del sistema (gestos o botones táctiles).
   const bottomSafe = inTabs || edges.includes('bottom') ? 0 : insets.bottom;
-  const inner = [{ padding: space.xl - 4, gap: space.lg, paddingBottom: 48 + bottomSafe }, contentStyle];
+  const { keyboard, scrollRef, onScroll, keepVisible } = useKeyboardAware();
+  // Con el teclado abierto se agrega su alto abajo, así se puede desplazar hasta el último campo.
+  const inner = [{ padding: space.xl - 4, gap: space.lg, paddingBottom: 48 + (keyboard ? keyboard : bottomSafe) }, contentStyle];
   return (
     <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: colors.bg }}>
       {scroll ? (
-        <ScrollView contentContainerStyle={inner} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+        <ScrollView ref={scrollRef} contentContainerStyle={inner} keyboardShouldPersistTaps="handled"
+          onScroll={onScroll} scrollEventThrottle={32} onContentSizeChange={keepVisible}>{children}</ScrollView>
       ) : (
         <View style={[{ flex: 1 }, inner]}>{children}</View>
       )}
     </SafeAreaView>
   );
+}
+
+/**
+ * El teclado no tiene que tapar lo que escribís. En Android (pantalla de borde a borde) la
+ * ventana no se achica sola: se mide el teclado, se deja ese espacio abajo y se desplaza
+ * hasta el campo enfocado. Se repite cuando un campo de varias líneas crece al escribir.
+ */
+function useKeyboardAware() {
+  const [keyboard, setKeyboard] = useState(0);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const top = useRef(0); // borde superior del teclado, en coordenadas de la ventana
+
+  const keepVisible = () => {
+    if (!top.current) return;
+    const input = TextInput.State.currentlyFocusedInput() as unknown as
+      { measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null;
+    input?.measureInWindow?.((_x, y, _w, h) => {
+      const margin = 24;
+      const bottom = y + h + margin;
+      // Si el campo es más alto que el espacio libre, se muestra su parte de abajo (donde se escribe).
+      if (bottom > top.current) scrollRef.current?.scrollTo({ y: offset.current + bottom - top.current, animated: true });
+    });
+  };
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
+      const h = e.endCoordinates.height;
+      top.current = e.endCoordinates.screenY || Dimensions.get('window').height - h;
+      setKeyboard(h);
+      // Esperar a que se aplique el espacio extra antes de desplazar.
+      setTimeout(keepVisible, Platform.OS === 'ios' ? 280 : 60);
+    });
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => {
+      top.current = 0;
+      setKeyboard(0);
+    });
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+
+  return {
+    keyboard, scrollRef, keepVisible,
+    onScroll: (e: { nativeEvent: { contentOffset: { y: number } } }) => { offset.current = e.nativeEvent.contentOffset.y; },
+  };
 }
 
 // Texto -----------------------------------------------------------------------------
