@@ -81,4 +81,4 @@ Hay dos formas:
 
 - **Widget de Android**: necesita código nativo propio. Está en el [plan de releases](ROADMAP.md).
 - **App del reloj (Wear OS)**: se publica en la misma ficha agregando el formato *Wear OS* (Configuración avanzada → Formatos), con capturas redondas. Ver [RELOJ.md](RELOJ.md).
-- **App Store** (iPhone): ver [APPSTORE.md](APPSTORE.md).
+- **App Store** (iPhone): ver [APPSTORE.md](APPSTORE.md). Para instalar en tu iPhone antes de publicar: [IPHONE.md](IPHONE.md).
