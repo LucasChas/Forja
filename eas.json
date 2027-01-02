@@ -22,6 +22,14 @@
       },
       "autoIncrement": true,
       "channel": "production"
+    },
+    "ios-prueba": {
+      "distribution": "internal",
+      "environment": "production",
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "production"
+      },
+      "channel": "production"
     }
   },
   "submit": {
